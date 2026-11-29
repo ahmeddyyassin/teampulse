@@ -93,7 +93,32 @@ Do these in this order:
 7. **Turn off "Confirm email"** in the dashboard: Authentication → Sign In / Providers → Email. Without that, `signUp` won't log users in straight away (DATABASE_DESIGN.md 15.2).
 8. **Run manual test 24 on the real project.**
 
-## 7. Open decisions
+## 7. Final review before merging (30 November 2026)
+
+A read-only review of the `database-migrations` branch against `main`, before pull request #2 is merged.
+
+| Check | Result |
+|---|---|
+| `supabase test db` | **328 passed, 0 failed** (5 files) |
+| `supabase db lint` | **0 schema errors** |
+| Security and RLS | No critical issues. <ul><li>All 7 public tables have RLS.</li><li>Every function that runs with its own rights sets a safe `search_path`.</li><li>Users who aren't logged in can't call any `public` function.</li><li>Logged-in users can't read Vault.</li><li>Only `review_proof` can set a task to `done`.</li></ul> |
+| Credentials and secrets | None in the branch. Local files (`functions/.env`, `.temp/`, `.branches/`) are git-ignored. The only password is the local test password in `seed.sql`, which is there on purpose. |
+| Flutter models | Compatible. All 6 are still placeholders named after their tables, and no app code uses Supabase yet. |
+| Essential features | Every database-backed feature is covered. The AI assistant is postponed (an approved decision). |
+| Complexity | Only database files and docs are changed, and there's nothing beyond the approved design. |
+
+**Result: no critical issues. The branch is ready to merge.**
+
+### Findings that don't block the merge
+
+1. **Cloud secret-key compatibility.** The cleanup Edge Function reads `SUPABASE_SERVICE_ROLE_KEY`. That worked locally, but newer Supabase Cloud projects may only provide the new-style secret keys.
+
+   **Action:** check it in step 8 of section 6 (manual test 24 on the real project). If the variable is missing, update the function to use the project's secret key.
+2. **pg_net permissions.** Logged-in users can call pg_net's `net.http_post`. That's Supabase's default setup, and it can't be reached through the API, because only the `public` and `graphql_public` schemas are exposed.
+
+   **Action:** nothing to change now. Never expose the `net` schema in the API settings, and never wrap `net` functions in a `public` function.
+
+## 8. Open decisions
 
 These don't block deployment:
 
