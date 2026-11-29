@@ -1,10 +1,10 @@
 # TeamPulse database design
 
-Status: **Working draft v2, for team review. SQL not yet tested.**
+Status: **Working draft v3, for team review. All 5 migrations, `seed.sql` and the cleanup Edge Function are written and tested locally. Nothing is pushed to the real project yet.**
 
 This document turns ARCHITECTURE.md sections 3 and 4 into a concrete Supabase (PostgreSQL) schema. **For anything about the database, this document is the reference.** ARCHITECTURE.md only summarises it.
 
-After review, the SQL will become Supabase CLI migration files (section 2) and must pass the tests in section 17 before anyone builds on it.
+The SQL is turned into Supabase CLI migration files one at a time (section 2). Each must pass the tests in section 17 before anyone builds on it. DATABASE_REVIEW.md records the review that led to v3.
 
 **Contents**
 1. Decisions
@@ -25,7 +25,7 @@ After review, the SQL will become Supabase CLI migration files (section 2) and m
 16. Index summary
 17. How to test the rules
 18. Pending requirement: AI integration
-19. Changes in v2
+19. Change history
 20. Unresolved decisions
 
 ---
@@ -42,6 +42,11 @@ After review, the SQL will become Supabase CLI migration files (section 2) and m
 | 6 | Migrations | **Supabase CLI**, with migration files in `supabase/migrations/` | 2 |
 | 7 | Task status | **Only changes through the workflow.** Leaders can't set a task to `done` directly. | 10.4, 12 |
 | 8 | Removing a member | Their pending proofs are withdrawn, and their unfinished tasks become unassigned `todo` tasks. | 10.5 |
+| 9 | Deleting an account | The member-removal rules run **before** the profile is deleted, so the deletion can't fail halfway | 10.8 |
+| 10 | Who can see profiles | **Only yourself and people who share a project with you** | 9, 13.1 |
+| 11 | Cleanup job on local databases | Scheduled by a migration; it **skips quietly** until a developer sets the local Vault values | 14.6 |
+| 12 | Migrations and the AI decision | Migrations start now; AI tables come later in a new migration | 18 |
+| 13 | Local test accounts | `supabase/seed.sql` creates four test accounts on local databases only | 2.5 |
 
 ---
 
@@ -53,27 +58,32 @@ All database changes are made with **migration files**: numbered SQL files kept 
 
 ```
 supabase/
-├── config.toml                      # local Supabase settings (includes auth settings, section 15.2)
-├── migrations/
-│   ├── <timestamp>_initial_schema.sql        # enums, tables, view, indexes
-│   ├── <timestamp>_functions_and_triggers.sql
-│   ├── <timestamp>_security.sql              # grants + RLS policies
-│   └── <timestamp>_storage_and_cleanup.sql   # bucket, storage policies, cleanup queue, cron
+├── config.jsonc                     # local Supabase settings (includes auth settings, section 15.2)
+├── seed.sql                         # local-only test accounts (section 2.5); never runs on the real project
+├── migrations/                      # run in this order:
+│   ├── <timestamp>_initial_schema.sql          # 1. enums, all 7 tables (incl. storage_cleanup_queue), indexes, view
+│   ├── <timestamp>_functions_and_triggers.sql  # 2. helpers, triggers, RPC and cleanup functions, execute grants
+│   ├── <timestamp>_security.sql                # 3. table/column grants, RLS policies, Realtime
+│   ├── <timestamp>_storage.sql                 # 4. bucket + storage.objects policies
+│   └── <timestamp>_cleanup_schedule.sql        # 5. pg_cron, pg_net, hourly cleanup job
 ├── functions/
+│   ├── .env                         # local Edge Function secrets (git-ignored, section 14.6)
 │   └── cleanup-proof-images/
 │       └── index.ts                 # Edge Function (section 14.4)
 └── tests/
     └── database/                    # pgTAP tests for section 17, run with `supabase test db`
 ```
 
-Timestamps are added by the CLI. The split into four files is a suggestion; one file is also fine for the first version.
+Timestamps are added by the CLI. The order matters: SQL functions are checked when they're created, so every table they use must already exist. That's why `storage_cleanup_queue` is created in migration 1, not with the storage settings.
+
+Until migration 3 is applied, the new tables have Supabase's default access and no RLS. That's fine on a local database, but **the migrations are only ever pushed to the real project together**, after all of them pass their tests.
 
 ### 2.2 Setup on each developer's computer
 
 | Requirement | Install | Note |
 |---|---|---|
-| Supabase CLI | `brew install supabase/tap/supabase` | Not installed on the current machine yet |
-| Docker Desktop | from docker.com | The CLI runs a local copy of Supabase in Docker. Not installed on the current machine yet. |
+| Supabase CLI | `brew install supabase/tap/supabase` | Version 3 or later. It creates `config.jsonc` (older versions used `config.toml`). |
+| Docker Desktop | from docker.com | The CLI runs a local copy of Supabase (Postgres 17) in Docker |
 
 ### 2.3 Everyday commands
 
@@ -83,6 +93,7 @@ Timestamps are added by the CLI. The split into four files is a suggestion; one 
 | `supabase migration new <name>` | Creates a new empty migration file |
 | `supabase db reset` | Rebuilds the local database from all migrations. Run it after every change. |
 | `supabase test db` | Runs the database tests in `supabase/tests/database/` |
+| `supabase db lint` | Checks the database functions for mistakes |
 | `supabase link --project-ref <ref>` | Connects the folder to the real Supabase project (once) |
 | `supabase db push` | Applies new migrations to the real project |
 | `supabase functions deploy cleanup-proof-images --no-verify-jwt` | Deploys the cleanup Edge Function |
@@ -93,7 +104,22 @@ Timestamps are added by the CLI. The split into four files is a suggestion; one 
 2. **Never edit a migration that has already been pushed.** Write a new migration that makes the change.
 3. Migrations are shared files: every new migration needs approval, like `core/` (CLAUDE.md).
 4. **Only one approved person runs `supabase db push`**, after `supabase db reset` and `supabase test db` pass locally.
-5. Secrets (service role key, cleanup secret) are **never** in migration files. They go in Supabase Vault and Edge Function secrets (section 14.5).
+5. Secrets (service role key, cleanup secret) are **never** in migration files or `seed.sql`. They go in Supabase Vault and Edge Function secrets (sections 14.5 and 14.6).
+
+### 2.5 Local test accounts (`seed.sql`)
+
+`supabase db reset` runs `supabase/seed.sql` after the migrations, **on local databases only**. It creates four accounts for testing the app by hand:
+
+| Account | Email | Role in the sample project |
+|---|---|---|
+| Owner | `owner@teampulse.test` | Owner (leader) |
+| Leader | `leader@teampulse.test` | Leader |
+| Member | `member@teampulse.test` | Member |
+| Outsider | `outsider@teampulse.test` | Not a member |
+
+They all use one obvious local test password, written in `seed.sql`. It isn't a secret: these accounts only exist on each developer's own computer. `.test` addresses can never receive real email. The seed file is written after migration 3, because it relies on the sign-up and project triggers. It also creates a "Sample Project" (Owner, Leader and Member) with three tasks and a chat message.
+
+The seed rows use their own ids (starting `5eed…`), and the automatic tests use `@example.test` emails, so the tests never clash with the seed data. `supabase/functions/.env` (the local `CLEANUP_SECRET`) is listed in `supabase/.gitignore`.
 
 ---
 
@@ -102,7 +128,8 @@ Timestamps are added by the CLI. The split into four files is a suggestion; one 
 | Rule | Why |
 |---|---|
 | All app tables live in the `public` schema. | That's what the Supabase client reads by default. |
-| Table and column names use `snake_case`. | PostgreSQL convention. Dart models map them to `camelCase` in `fromJson` / `toJson`. |
+| Table and column names use `snake_case`. | PostgreSQL convention. Dart models map them to `camelCase` in `fromJson` and in their write methods. |
+| The app only sends the columns it's allowed to write (section 12). Models have `fromJson` for reading, plus `toInsertJson` / `toUpdateJson` with only the writable columns, and no "send everything" `toJson`. | Sending `id`, `status`, `owner_id`, `created_by`, `sender_id` or `created_at` is refused with "permission denied". |
 | Primary keys are `uuid`, generated with `gen_random_uuid()`. | Ids can't be guessed and are safe to create anywhere. |
 | All times use `timestamptz`. | Stored in UTC, shown in the phone's local time. Needed for correct deadline reminders. |
 | Short text fields have length limits (`check` constraints). | Stops empty names and huge texts reaching the database. |
@@ -110,7 +137,7 @@ Timestamps are added by the CLI. The split into four files is a suggestion; one 
 | Every new table gets an explicit `revoke` / `grant` (section 12). | Supabase gives `anon` and `authenticated` full rights on new tables by default. |
 | Every foreign key has an index. | Fast joins and deletes; this also silences Supabase's "unindexed foreign key" warning. |
 | `security definer` functions use `set search_path = ''`, full names (`public.tasks`), and check permissions themselves. | Supabase's recommended protection against search-path attacks and permission bypass. |
-| When a function locks rows, it locks the proof first and then the task. | The same order everywhere prevents deadlocks. |
+| A function that locks an **existing** proof locks it before its task (`review_proof`). `submit_proof` locks the task first, which is safe because the new proof doesn't exist yet, so nobody else can hold it. | A fixed order prevents deadlocks. |
 
 ---
 
@@ -152,9 +179,12 @@ In words:
 | A user account (admin only) | See the admin procedure below. Blocked while they still own a project; ownership transfer isn't implemented, so the owner must delete the project first. |
 
 **Admin procedure for deleting a user account.** The app has no "delete my account" button; this is done by an admin in the dashboard:
-1. Remove the user from every project. This runs the member-removal rules above.
-2. Delete any project they own.
-3. Delete the user in Authentication → Users. Their profile and memberships are deleted, their messages stay with no sender ("Deleted user"), and finished tasks lose their assignee.
+1. Delete any project the user owns.
+2. Delete the user in Authentication → Users.
+   - Trigger 10.8 first removes them from every project, which runs the member-removal rules above.
+   - Then their profile is deleted.
+   - Their messages stay with no sender ("Deleted user"), and finished tasks lose their assignee.
+   - If they still own a project, the whole deletion is cancelled and nothing changes.
 
 ---
 
@@ -175,7 +205,7 @@ create type public.proof_status  as enum ('pending', 'approved', 'rejected');
 
 ### 6.1 `profiles`
 
-**Purpose:** the public part of a user account: their name and picture. Supabase Auth keeps email and password in `auth.users`, which the app can't read. `profiles` holds only what other users are allowed to see.
+**Purpose:** the shareable part of a user account: their name and picture. Supabase Auth keeps email and password in `auth.users`, which the app can't read. `profiles` holds only what other users are allowed to see, and only people who share a project with you can see your profile (13.1).
 
 **Relationships:** one-to-one with `auth.users` (same `id`). Referenced by projects, members, tasks, proofs and messages.
 
@@ -183,7 +213,7 @@ create type public.proof_status  as enum ('pending', 'approved', 'rejected');
 |---|---|---|---|
 | `id` | `uuid` | **PK**, FK → `auth.users.id`, on delete cascade | Same id as the login account |
 | `full_name` | `text` | not null, 1–100 characters | Name shown in the app |
-| `avatar_url` | `text` | nullable | Profile picture (not used in v1) |
+| `avatar_url` | `text` | nullable | Profile picture. Not used in v1, so the app can't change it yet (section 12). |
 | `created_at` | `timestamptz` | not null, default `now()` | |
 | `updated_at` | `timestamptz` | not null, default `now()`, set by trigger | |
 
@@ -330,7 +360,7 @@ create index tasks_created_by_idx     on public.tasks (created_by);
 | `reviewed_by` | `uuid` | nullable, FK → `profiles.id`, on delete set null | Leader who reviewed it |
 | `reviewed_at` | `timestamptz` | nullable | |
 | `review_note` | `text` | nullable, max 500 characters; **required when rejected** | |
-| `created_at` | `timestamptz` | not null, default `now()` | When it was submitted |
+| `created_at` | `timestamptz` | not null, default `clock_timestamp()` | When it was submitted. `clock_timestamp()` is the exact insert time, so two proofs never share a time; the workflow guard (10.4) relies on this to find the newest proof. |
 
 ```sql
 create table public.proofs_of_work (
@@ -346,7 +376,7 @@ create table public.proofs_of_work (
   reviewed_by  uuid references public.profiles (id) on delete set null,
   reviewed_at  timestamptz,
   review_note  text check (char_length(review_note) <= 500),
-  created_at   timestamptz not null default now(),
+  created_at   timestamptz not null default clock_timestamp(),  -- exact insert time
 
   -- A pending proof has no review yet; a reviewed proof has a review time.
   constraint proofs_review_consistent check (
@@ -508,14 +538,15 @@ These are stored in `project_members.role` and `projects.owner_id`. The same use
 | Reopen a finished task | ✅ | ✅ | ❌ | `reopen_task` |
 | Read and send chat messages | ✅ | ✅ | ✅ | RLS |
 | Edit or delete chat messages | ❌ | ❌ | ❌ | Not in v1 |
-| Edit own profile (name, avatar) | ✅ | ✅ | ✅ | RLS + column grant |
+| See the profiles (names) of people who share a project with them | ✅ | ✅ | ✅ | RLS (`shares_project_with`) |
+| Edit own profile name | ✅ | ✅ | ✅ | RLS + column grant (the avatar isn't editable in v1) |
 | Delete files in Storage | ❌ | ❌ | ❌ | Only the cleanup job (section 14) |
 
 ---
 
 ## 9. Helper functions
 
-RLS policies and triggers call these small functions. The first three are `security definer` (they run with the table owner's rights), so they can read `project_members` without triggering its own RLS. Otherwise a policy on `project_members` that reads `project_members` would loop forever.
+RLS policies and triggers call these small functions. The first four are `security definer` (they run with the table owner's rights), so they can read `project_members` without triggering its own RLS. Otherwise a policy on `project_members` that reads `project_members` would loop forever.
 
 ```sql
 create function public.is_project_member(p_project_id uuid)
@@ -549,6 +580,21 @@ as $$
     select 1 from public.projects
     where id = p_project_id
       and owner_id = (select auth.uid())
+  );
+$$;
+
+-- True when the current user and p_user_id are both members of at least one
+-- common project. Used by the profiles policy (13.1).
+create function public.shares_project_with(p_user_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.project_members me
+    join public.project_members them on them.project_id = me.project_id
+    where me.user_id   = (select auth.uid())
+      and them.user_id = p_user_id
   );
 $$;
 
@@ -809,6 +855,8 @@ create trigger on_member_removed
 
 **Example:** Sara submitted proof for "Survey site A", so the task is `submitted`. A leader removes Sara from the project. Her pending proof is withdrawn, the photo is queued for deletion, and the task becomes an unassigned `todo` task that a leader can give to someone else. Nothing is left half-finished.
 
+**Rare timing case (accepted):** if a member is removed at the exact moment they submit a proof, the removal fails with "A proof is waiting for review". No data is damaged, and trying again works. The app shows the error message and lets the leader retry.
+
 ### 10.6 Queue the photo when a proof is deleted
 
 Runs for every way a proof can disappear: `withdraw_proof`, member removal, task deletion and project deletion.
@@ -851,6 +899,31 @@ create trigger projects_set_updated_at before update on public.projects
 create trigger tasks_set_updated_at    before update on public.tasks
   for each row execute function public.set_updated_at();
 ```
+
+### 10.8 Run the member-removal rules before an account is deleted
+
+Deleting an account starts several automatic actions: tasks lose their assignee, proofs are deleted, and memberships are deleted. Postgres doesn't guarantee their order. If a task were unassigned while its pending proof still existed, the workflow guard (10.4) would reject the change and the whole deletion would fail.
+
+This trigger removes the user from every project **first**. That runs the normal member-removal rules (10.5), so by the time the other actions run, nothing is pending, and their order no longer matters.
+
+```sql
+create function public.handle_profile_deleting()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  -- Each deleted row runs handle_member_removed (10.5).
+  delete from public.project_members where user_id = old.id;
+  return old;
+end;
+$$;
+
+create trigger on_profile_deleting
+  before delete on public.profiles
+  for each row execute function public.handle_profile_deleting();
+```
+
+If the user still owns a project, `projects.owner_id` (`on delete restrict`) stops the deletion afterwards, and everything this trigger did is undone, because it all happens in one transaction.
 
 ---
 
@@ -1231,6 +1304,7 @@ revoke execute on function
   public.is_project_member(uuid),
   public.is_project_leader(uuid),
   public.is_project_owner(uuid),
+  public.shares_project_with(uuid),
   public.storage_path_uuid(text, int)
 from public, anon;
 
@@ -1238,6 +1312,7 @@ grant execute on function
   public.is_project_member(uuid),
   public.is_project_leader(uuid),
   public.is_project_owner(uuid),
+  public.shares_project_with(uuid),
   public.storage_path_uuid(text, int)
 to authenticated;
 
@@ -1262,7 +1337,8 @@ revoke execute on function
   public.guard_task_update(),
   public.handle_member_removed(),
   public.queue_proof_image_cleanup(),
-  public.set_updated_at()
+  public.set_updated_at(),
+  public.handle_profile_deleting()
 from public, anon, authenticated;
 ```
 
@@ -1287,8 +1363,9 @@ grant select on
   public.tasks, public.proofs_of_work, public.messages, public.project_progress
 to authenticated;
 
--- profiles: edit your own name and picture only.
-grant update (full_name, avatar_url) on public.profiles to authenticated;
+-- profiles: edit your own name only. avatar_url is added here when avatars are built,
+-- so nobody can point it at an arbitrary web address before then.
+grant update (full_name) on public.profiles to authenticated;
 
 -- projects: owner_id comes from its default (auth.uid()) and can never be changed.
 grant insert (name, description) on public.projects to authenticated;
@@ -1335,15 +1412,22 @@ With RLS turned on, **everything is blocked unless a policy allows it.** All pol
 ### 13.1 `profiles`
 
 ```sql
-create policy "Logged-in users can read profiles"
+create policy "Users can read their own profile and their teammates' profiles"
   on public.profiles for select to authenticated
-  using (true);
+  using (
+    id = (select auth.uid())
+    or public.shares_project_with(id)
+  );
 
 create policy "Users can update their own profile"
   on public.profiles for update to authenticated
   using      (id = (select auth.uid()))
   with check (id = (select auth.uid()));
 ```
+
+**Effect:** a stranger who registers can't list other users' names. `add_member_by_email` still returns the added person's name, because it runs with its own rights.
+
+**Former members:** once someone leaves a project, the remaining members can no longer read their profile, unless they share another project. The app must handle a missing profile: show **"Former member"** for old chat messages and proofs, and **"Deleted user"** when `sender_id` is null.
 
 ### 13.2 `projects`
 
@@ -1447,7 +1531,7 @@ create policy "Members can send messages as themselves"
 
 | Table | Select | Insert | Update | Delete |
 |---|---|---|---|---|
-| `profiles` | logged-in users | trigger | own row (name, avatar) | ❌ |
+| `profiles` | yourself and people sharing a project with you | trigger | own row (name only) | account deletion only (10.8) |
 | `projects` | members (and owner) | anyone logged in, as owner | leaders (name, description) | owner |
 | `project_members` | members | trigger / `add_member_by_email` | `set_member_role` | leave yourself (not owner); owner removes anyone; leaders remove members |
 | `tasks` | members | leaders (always `todo`, future deadline) | leaders, but **not `status`**; status via RPC only | leaders |
@@ -1537,18 +1621,18 @@ Supabase doesn't allow deleting Storage files with SQL; it has to go through the
 
 **Edge Function `supabase/functions/cleanup-proof-images/index.ts`** (TypeScript, runs on Supabase's servers):
 
-1. Rejects the request unless the `Authorization` header matches the secret `CLEANUP_SECRET`.
+1. Rejects the request unless the `Authorization` header matches the secret `CLEANUP_SECRET`. The comparison is **constant-time** (it always checks every character), so response times can't reveal how much of a guess was right.
 2. Creates an admin Supabase client with `SUPABASE_SERVICE_ROLE_KEY`, which Edge Functions get automatically. This key never leaves the server.
 3. Calls `claim_proof_images_for_cleanup(100)`.
 4. Calls `storage.from('proof-images').remove(paths)`. A file that's already gone counts as success.
 5. Calls `complete_proof_image_cleanup(paths)` on success, or `fail_proof_image_cleanup(paths, error)` on failure.
 6. Repeats until the batch is empty or 30 seconds have passed.
 
-**Schedule** (part of the storage migration; uses the `pg_cron` and `pg_net` extensions):
+**Schedule** (migration 5, `cleanup_schedule`; uses the `pg_cron` and `pg_net` extensions, installed the way Supabase recommends):
 
 ```sql
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
+create extension if not exists pg_cron with schema pg_catalog;
+create extension if not exists pg_net  with schema extensions;
 
 select cron.schedule(
   'cleanup-proof-images',
@@ -1563,7 +1647,10 @@ select cron.schedule(
                                      where name = 'cleanup_secret')
     ),
     body    := '{}'::jsonb
-  );
+  )
+  -- Skip quietly until both Vault values exist (for example on a fresh local database).
+  where exists (select 1 from vault.decrypted_secrets where name = 'project_url')
+    and exists (select 1 from vault.decrypted_secrets where name = 'cleanup_secret');
   $$
 );
 ```
@@ -1578,10 +1665,25 @@ select cron.schedule(
 | Someone else triggering cleanup | The Edge Function needs `CLEANUP_SECRET`; the cleanup SQL functions can only be run by `service_role`; the queue table is hidden from the app. |
 | A file that can't be deleted blocking the queue | Failures are counted. After 10 attempts the path is skipped and keeps its `last_error` for a human to check. |
 | Approved or rejected evidence vanishing | Users can't delete proofs or files. Evidence only goes when a leader deletes the task or the owner deletes the project, which is intended. |
+| Many unused uploads (accepted) | An assignee can upload many 5 MB photos to their own `in_progress` task folder. Unused ones are deleted after 24 hours. Accepted for v1. |
 
 **Secrets to set once per Supabase project (never in git):**
 - In **Vault:** `project_url` (the project's URL) and `cleanup_secret` (a long random string).
 - In **Edge Function secrets:** `CLEANUP_SECRET` (the same random string).
+
+### 14.6 Running the cleanup job on a local database
+
+Until the Vault values exist, the hourly job does nothing (see the `where exists` check above). A developer who wants to test cleanup locally does this:
+
+1. In the local Studio (http://127.0.0.1:54323) → SQL Editor, run this once. `kong` is the Supabase API's address **inside Docker**; `127.0.0.1` doesn't work from inside the database container.
+   ```sql
+   select vault.create_secret('http://kong:8000', 'project_url');
+   select vault.create_secret('<your own random string>', 'cleanup_secret');
+   ```
+2. Put the same random string in `supabase/functions/.env` as `CLEANUP_SECRET=...`. That file is git-ignored.
+3. Repeat step 1 after every `supabase db reset`, because a reset empties Vault.
+
+The random string is a local-only value, but it's still never committed.
 
 ---
 
@@ -1603,8 +1705,8 @@ Users can log in immediately after registering, without clicking a link in an em
 
 | Where | Setting |
 |---|---|
-| Local (`supabase/config.toml`) | `[auth.email]` → `enable_confirmations = false` |
-| Real project | Dashboard → Authentication → Sign In / Providers → Email → turn **off** "Confirm email". (Or push `config.toml` with the CLI, if the team uses `supabase config push`.) |
+| Local (`supabase/config.jsonc`) | `"auth"` → `"email"` → `"enable_confirmations": false` (already set) |
+| Real project | Dashboard → Authentication → Sign In / Providers → Email → turn **off** "Confirm email". (Or push `config.jsonc` with the CLI, if the team uses `supabase config push`.) |
 
 **Effect on the app:** `signUp` returns a logged-in session straight away, so the register screen can go directly to the home screen.
 
@@ -1636,11 +1738,14 @@ Users can log in immediately after registering, without clicking a link in an em
 
 ## 17. How to test the rules
 
-Write these as pgTAP tests in `supabase/tests/database/` and run them with `supabase test db` on the **local** database before every push. Use four test accounts: **Owner**, **Leader**, **Member** and **Outsider** (not in the project).
+Use four test accounts: **Owner**, **Leader**, **Member** and **Outsider** (not in the project). There are two kinds of test:
+
+- **Automatic (pgTAP):** files in `supabase/tests/database/`, run with `supabase test db` on the **local** database before every push. They pretend to be a user by setting the `authenticated` role and a user id inside a transaction, and undo everything at the end. Every test below except 1, 11 and 24 is automatic, plus a schema test per migration (for example `01_initial_schema.test.sql`).
+- **Manual checklist:** tests **1** (needs Supabase Auth), **11** (needs the Storage API) and **24** (needs the Edge Function). The database parts of these (the sign-up trigger, the Storage policies and the cleanup functions) are still tested automatically; the manual checks are for the parts outside the database.
 
 | # | Test | Expected |
 |---|---|---|
-| 1 | Sign up with `full_name` | A `profiles` row with that name; logged in immediately (no email confirmation) |
+| 1 | *(manual)* Sign up with `full_name` | A `profiles` row with that name; logged in immediately (no email confirmation) |
 | 2 | Owner creates a project | Project created; owner appears in `project_members` as `leader` |
 | 3 | Outsider reads the project, tasks, chat or photos | Nothing returned |
 | 4 | Leader adds Member by email; adds an unknown email | Returns Member's name; "No TeamPulse account uses this email" |
@@ -1650,7 +1755,7 @@ Write these as pgTAP tests in `supabase/tests/database/` and run them with `supa
 | 8 | Leader tries to change `owner_id`, `project_id` or `status` | Permission denied |
 | 9 | **Leader updates a task straight to `done`** | Permission denied (and blocked by the trigger even with full rights) |
 | 10 | Member starts their task; tries to start someone else's | Works; blocked |
-| 11 | Member uploads a photo to another user's folder | Blocked |
+| 11 | *(manual)* Member uploads a photo to another user's folder | Blocked |
 | 12 | Member submits proof; tries a second one | Task becomes `submitted`; second blocked |
 | 13 | Member submits a photo uploaded more than 12 hours ago | Rejected |
 | 14 | Leader tries to reassign a `submitted` task | "A proof is waiting for review…" |
@@ -1663,10 +1768,14 @@ Write these as pgTAP tests in `supabase/tests/database/` and run them with `supa
 | 21 | **Leader removes Member who has a `submitted` task** | Pending proof deleted and queued; task becomes unassigned `todo`; their `done` tasks keep them |
 | 22 | Leader removes the owner or another leader | Blocked |
 | 23 | Owner deletes the project | Everything deleted; all photo paths queued |
-| 24 | Run the cleanup function | Queued files deleted from Storage; queue empty; files used by proofs untouched |
+| 24 | *(manual)* Run the cleanup function | Queued files deleted from Storage; queue empty; files used by proofs untouched |
 | 25 | A user calls `claim_proof_images_for_cleanup` or reads `storage_cleanup_queue` | Permission denied |
 | 26 | Member sends a chat message with another `sender_id` | Blocked |
 | 27 | Not logged in (`anon`) reads any table | Nothing returned / permission denied |
+| 28 | Outsider reads the profiles of project members; Member reads Leader's profile | Nothing returned; works |
+| 29 | Admin deletes the account of a member who has a `submitted` task | Deletion works; pending proof deleted and queued; task becomes unassigned `todo` |
+| 30 | Admin deletes the account of someone who still owns a project | Blocked; nothing changes |
+| 31 | User tries to change their own `avatar_url` | Permission denied |
 
 ---
 
@@ -1680,9 +1789,33 @@ The **AI task assistant** is a confirmed feature (CLAUDE.md), but the provider a
 
 The AI key will **only** live in Edge Function secrets, never in the app or in the database (ARCHITECTURE.md section 6).
 
+**Approved:** the migrations in section 2 go ahead before the AI integration is decided. Any AI tables or functions are added later in a new migration.
+
 ---
 
-## 19. Changes in v2
+## 19. Change history
+
+### Changes in v3
+
+These come from DATABASE_REVIEW.md, whose five decisions were approved.
+
+| # | Change | Why |
+|---|---|---|
+| 1 | New trigger `handle_profile_deleting` (10.8); the admin procedure in section 4 is simpler | Account deletion could fail, depending on the order of the automatic deletes |
+| 2 | Profiles are readable only by yourself and people who share a project (new helper `shares_project_with`, policy 13.1) | Anyone who registered could list every user's name |
+| 3 | The cleanup job has its own migration and skips quietly until the Vault values exist; local setup steps added (14.6) | The job would fail on local databases |
+| 4 | Five migration files in a fixed order; `storage_cleanup_queue` moved into migration 1 (2.1) | Functions created in migration 2 use that table |
+| 5 | Tests split into automatic and manual; tests 28–31 added (section 17) | Three tests need Auth, Storage or the Edge Function |
+| 6 | Local test accounts in `seed.sql` (2.5) | Easier manual testing |
+| 7 | `avatar_url` removed from the profile update grant (section 12) | Not used in v1, and it could hold any web address |
+| 8 | `pg_cron` and `pg_net` installed into the schemas Supabase recommends (14.4) | Supabase's documented setup |
+| 9 | The Edge Function compares the secret in constant time (14.4) | Response times can't leak the secret |
+| 10 | Lock-order rule reworded (section 3); the rare remove-while-submitting failure and the many-uploads risk documented as accepted (10.5, 14.5) | Accuracy |
+| 11 | `config.toml` → `config.jsonc`; the CLI and Docker are now installed (2.1, 2.2, 15.2) | Supabase CLI 3 uses JSONC |
+| 12 | Migrations go ahead before the AI decision (section 18) | Approved decision |
+| 13 | `proofs_of_work.created_at` defaults to `clock_timestamp()` instead of `now()` (6.5) | Found while testing migration 2: `now()` is the same for a whole transaction, so the workflow guard couldn't tell which proof was newest |
+
+### Changes in v2
 
 | # | Change | Why |
 |---|---|---|
