@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:teampulse_1/main.dart';
+import 'package:teampulse_1/app.dart';
 
 void main() {
-  testWidgets('TeamPulseApp shows the welcome message',
-      (WidgetTester tester) async {
+  testWidgets('TeamPulseApp shows the welcome message', (
+    WidgetTester tester,
+  ) async {
     // Build the app and trigger a frame.
     await tester.pumpWidget(const TeamPulseApp());
 
