@@ -1,8 +1,8 @@
 # TeamPulse architecture
 
-Status: **draft v3, for team review. Not final:** the AI integration is still a pending requirement (section 6) and must be resolved before this architecture is finalised.
+Status: **draft v4, for team review. Not final:** the AI integration is still a pending requirement (section 6) and must be resolved before this architecture is finalised.
 
-What exists so far: packages and Android setup are done, and the folder structure has placeholder files. Nothing else is built yet. The database is designed in **DATABASE_DESIGN.md**, which is the reference for everything about the database; section 3 and 4 here only summarise it.
+What exists so far: packages and Android setup are done, and the folder structure has placeholder files. The Supabase CLI is set up locally, and all five database migrations, the local test data (`seed.sql`) and the cleanup Edge Function are written and tested on the local database (nothing is pushed to the real project yet). Nothing else is built yet. The database is designed in **DATABASE_DESIGN.md**, which is the reference for everything about the database; section 3 and 4 here only summarise it.
 
 ## 0. Decisions
 
@@ -21,7 +21,8 @@ What exists so far: packages and Android setup are done, and the folder structur
 | Leaders approving their own proof | **Postponed.** Temporary behaviour: allowed. |
 | Android build | **compileSdk 37**; minSdk and targetSdk stay at Flutter's defaults |
 | Package name | Keep **`teampulse_1`** (imports stay `package:teampulse_1/...`) |
-| AI integration | **Pending requirement, blocks finalising the architecture** (section 6). The AI assistant keeps its folder and route, but nothing is built yet. |
+| AI integration | **Pending requirement, blocks finalising the architecture** (section 6). The AI assistant keeps its folder and route, but nothing is built yet. Database migrations go ahead without it; AI tables come later in a new migration. |
+| Profile visibility | Users only see the profiles of **people who share a project** with them |
 | Task distribution | **Postponed.** Section 9 lists the six work areas; who takes which area is decided later. |
 
 ## 1. Guiding ideas
@@ -48,10 +49,11 @@ lib/
 │   ├── theme/
 │   │   ├── app_theme.dart        # light + dark ThemeData
 │   │   └── theme_controller.dart # remembers the light/dark choice
-│   ├── models/                   # one Dart class per database table
+│   ├── models/                   # one Dart class per database table or view
 │   │   ├── profile.dart
 │   │   ├── project.dart
 │   │   ├── project_member.dart   # includes MemberRole enum (leader / member)
+│   │   ├── project_progress.dart # the project_progress view (planned, not created yet)
 │   │   ├── task.dart             # includes TaskStatus enum
 │   │   ├── proof_of_work.dart    # includes ProofStatus enum
 │   │   └── message.dart
@@ -116,12 +118,16 @@ The backend lives in the repository root, next to `lib/`. It's managed with the 
 
 ```
 supabase/                         # SHARED: every change needs approval
-├── config.toml                   # local settings, including enable_confirmations = false
-├── migrations/                   # numbered SQL files; never edit one that has been pushed
+├── config.jsonc                  # local settings, including "enable_confirmations": false
+├── seed.sql                      # local-only test accounts (never runs on the real project)
+├── migrations/                   # 5 numbered SQL files, run in order; never edit one that has been pushed
 ├── functions/
+│   ├── .env                      # local Edge Function secrets (git-ignored)
 │   └── cleanup-proof-images/     # Edge Function that deletes unused evidence photos
-└── tests/database/               # database tests, run with `supabase test db`
+└── tests/database/               # automatic database tests, run with `supabase test db`
 ```
+
+The migration order and contents are in DATABASE_DESIGN.md section 2.1.
 
 The test folder copies the `lib/` layout (`test/features/tasks/...`), so each developer writes tests next to their own feature.
 
@@ -129,17 +135,25 @@ The test folder copies the `lib/` layout (`test/features/tasks/...`), so each de
 
 ## 3. Shared data models and database (summary)
 
-Full details (column types, keys, constraints, indexes and SQL) are in **DATABASE_DESIGN.md**. Each model in `core/models/` matches one table and has `fromJson` / `toJson` methods. All ids are `uuid`, and all times are `timestamptz` (stored in UTC, shown in the phone's local time).
+Full details (column types, keys, constraints, indexes and SQL) are in **DATABASE_DESIGN.md**. All ids are `uuid`, and all times are `timestamptz` (stored in UTC, shown in the phone's local time).
 
-| Table | Main columns | Used by |
+**Model rules:**
+- Each model in `core/models/` matches one table or view.
+- `fromJson` reads every column.
+- To write, a model has `toInsertJson()` and/or `toUpdateJson()`, which contain **only the columns the app may write** (DATABASE_DESIGN.md section 12). There's no "send everything" `toJson()`. The database refuses `id`, `status`, `owner_id`, `created_by`, `sender_id` and `created_at` with "permission denied".
+- `ProjectProgress` (for the `project_progress` view) is read-only, so it only has `fromJson`.
+- Fields that can be null in the database are nullable in Dart. For example: `Task.assigneeId`, `Message.senderId` and `ProofOfWork.reviewedBy`.
+
+| Table / view | Main columns | Used by |
 |---|---|---|
-| `profiles` | id (= auth user id), full_name, avatar_url | everyone |
-| `projects` | id, name, description, owner_id, created_at | projects, tasks, chat |
+| `profiles` | id (= auth user id), full_name, avatar_url, created_at, updated_at | everyone |
+| `projects` | id, name, description, owner_id, created_at, updated_at | projects, tasks, chat |
 | `project_members` | project_id, user_id, role (`leader` / `member`), joined_at | projects, tasks, chat |
 | `tasks` | id, project_id, title, description, assignee_id (nullable), status, priority, **due_date (required)**, created_by, created_at, updated_at | tasks, projects (progress), notifications |
 | `proofs_of_work` | id, task_id, user_id, image_path, latitude, longitude, note, captured_at, **status**, reviewed_by, reviewed_at, review_note, created_at | proof_of_work |
 | `messages` | id, project_id, sender_id, content, created_at | chat |
-| `storage_cleanup_queue` | path, reason, queued_at, attempts, last_error | **internal**: cleanup job only; the app can't see it |
+| `storage_cleanup_queue` | path, bucket_id, reason, queued_at, attempts, last_error | **internal**: cleanup job only; the app can't see it |
+| `project_progress` (view) | project_id, total_tasks, done_tasks, overdue_tasks, next_due_date, percent_done | projects |
 
 **Enums (shared values, also used in Dart):**
 - `task_status`: `todo`, `in_progress`, `submitted`, `done`
@@ -189,9 +203,9 @@ The exact rules, SQL and tests are in DATABASE_DESIGN.md sections 8–14 and 17.
 | Read and send chat messages | ✅ | ✅ | ✅ |
 | Edit or delete chat messages | ❌ (not in v1) | ❌ | ❌ |
 | Delete photos from Storage | ❌ (only the cleanup job) | ❌ | ❌ |
-| Edit own profile | ✅ | ✅ | ✅ |
+| Edit own profile name (the avatar isn't editable in v1) | ✅ | ✅ | ✅ |
 
-**Profiles:** any logged-in user can read `full_name` and `avatar_url`, so names show up in chat and member lists. Emails stay private in Supabase Auth and are never copied into `profiles`.
+**Profiles:** you can read your own profile and the profiles of **people who share a project with you**, so names show up in chat and member lists. Strangers can't list users. Emails stay private in Supabase Auth and are never copied into `profiles`. After someone leaves a project, the others can't read their profile any more. The app then shows "Former member" for their old messages and proofs, and "Deleted user" when the sender is empty.
 
 ### Task and proof flow
 
@@ -211,7 +225,7 @@ The exact rules, SQL and tests are in DATABASE_DESIGN.md sections 8–14 and 17.
 - **Rejecting** sets the proof to `rejected` (with a required `review_note`) and moves the task back to `in_progress`. **Withdrawing** deletes the pending proof and also moves the task back to `in_progress`. Old reviewed proofs are kept as history.
 - **Reopening** (leaders) moves a `done` task back to `in_progress` with the same assignee, or to an unassigned `todo` task if that person has left. It then needs a new approved proof.
 - **Reassigning** an `in_progress` task resets it to `todo` for the new assignee. It's blocked while a proof is waiting for review.
-- **Removing a member** withdraws their pending proofs first, then unassigns their unfinished tasks (back to `todo`). No task is ever left `submitted` without a pending proof.
+- **Removing a member** withdraws their pending proofs first, then unassigns their unfinished tasks (back to `todo`). No task is ever left `submitted` without a pending proof. In the rare case that the member is submitting a proof at that exact moment, the removal fails with an error and can simply be retried.
 - **Temporary behaviour:** a leader may currently approve their own proof. The decision is postponed; changing it is a one-line change in `review_proof`.
 
 ### How the rules are enforced in Supabase
@@ -239,12 +253,13 @@ The exact rules, SQL and tests are in DATABASE_DESIGN.md sections 8–14 and 17.
 - New tasks must start as `todo`, have a future deadline, and be assigned only to a project member.
 - Every task update is checked by the **workflow guard**: valid status changes only, no reassigning while a proof waits for review, and deadline changes must be in the future.
 - When a member leaves or is removed, withdraw their pending proofs and unassign their unfinished tasks.
+- Before an account is deleted, remove the user from every project, so the rule above runs first and the deletion can't fail halfway.
 - When a proof is deleted for any reason, queue its photo for cleanup.
 
 **Automatic photo cleanup:**
 1. When a proof is deleted, a trigger adds its photo path to `storage_cleanup_queue`.
 2. Uploads that no proof used after 24 hours are added to the queue as well.
-3. Every hour, **Supabase Cron** calls the Edge Function `cleanup-proof-images`. It deletes the queued files through the Storage API, using the server-only service role key.
+3. Every hour, **Supabase Cron** calls the Edge Function `cleanup-proof-images`. It deletes the queued files through the Storage API, using the server-only service role key. On a local database the job does nothing until a developer sets the local Vault values (DATABASE_DESIGN.md section 14.6).
 4. Before each batch, the job removes from the queue any path a proof still uses. It can only delete from `proof-images`, and users can't delete photos at all.
 
 ## 5. Navigation
@@ -374,8 +389,8 @@ Runtime links (they go through core, never through direct imports):
 
 | Tool | Purpose |
 |---|---|
-| **Supabase CLI** | Creates and applies database migrations, runs a local Supabase, deploys Edge Functions (DATABASE_DESIGN.md section 2) |
-| **Docker Desktop** | Needed by the Supabase CLI to run Supabase locally |
+| **Supabase CLI** (version 3 or later) | Creates and applies database migrations, runs a local Supabase, deploys Edge Functions (DATABASE_DESIGN.md section 2) |
+| **Docker Desktop** | Needed by the Supabase CLI to run Supabase (Postgres 17) locally |
 
 ### Android setup (shared files, done)
 
@@ -412,8 +427,10 @@ Runtime links (they go through core, never through direct imports):
 - **Server-side secrets (never in the app or in git):**
   - The Supabase `service_role` key is only used inside Edge Functions, which receive it automatically.
   - The cleanup job's `CLEANUP_SECRET` goes in Edge Function secrets. The `cleanup_secret` and `project_url` it uses go in Supabase Vault.
+  - Locally, these go in the local Vault and in `supabase/functions/.env`, which is git-ignored (DATABASE_DESIGN.md section 14.6).
   - Any future AI key also goes in Edge Function secrets.
-- **Email confirmation** is turned off in `supabase/config.toml` (`enable_confirmations = false`) for local development, and in the dashboard (Authentication → Email → "Confirm email" off) for the real project.
+- **Local test accounts** in `supabase/seed.sql` use an obvious test password. That's not a secret, because the accounts only exist on each developer's local database.
+- **Email confirmation** is turned off in `supabase/config.jsonc` (`"enable_confirmations": false`) for local development, and in the dashboard (Authentication → Email → "Confirm email" off) for the real project.
 
 ## 9. Work areas (assignment postponed)
 
@@ -438,10 +455,23 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
    - `env.example.json`
    - everything in `core/` (models, services as stubs, theme, router)
    - placeholder screens for every route
-   - the Supabase CLI setup, plus migrations and database tests from DATABASE_DESIGN.md
+   - the Supabase CLI setup (done), plus the 5 migrations and database tests from DATABASE_DESIGN.md (all 5 done locally, plus `seed.sql` and the cleanup Edge Function)
 2. **After that:** everyone works in parallel on their own feature branch and opens a pull request for review.
 
 ## 10. Change history
+
+### Draft v4
+
+These follow the approved decisions in DATABASE_REVIEW.md.
+
+1. **Model rules:** models write only allowed columns (`toInsertJson` / `toUpdateJson`), and a planned `ProjectProgress` model was added for the progress view.
+2. **Profiles** are only visible to people who share a project.
+3. **Account deletion** runs the member-removal rules first, so it can't fail halfway.
+4. **The cleanup job** skips quietly on local databases until the local Vault values are set.
+5. **Supabase folder:** `config.jsonc` (Supabase CLI 3), `seed.sql` with local test accounts, and 5 ordered migrations.
+6. **Database tests** split into automatic tests and a short manual checklist.
+7. **Database migrations** go ahead before the AI decision.
+8. **Avatar editing** is disabled until avatars are built.
 
 ### Draft v3
 
