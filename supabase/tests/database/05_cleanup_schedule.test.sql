@@ -1,5 +1,6 @@
 -- =============================================================================
--- Tests for migration 5: cleanup_schedule (DATABASE_DESIGN.md 14.4 and 14.6).
+-- Tests for migration 5: cleanup_schedule (DATABASE_DESIGN.md 14.4 and 14.6),
+-- and migration 6: pause_cleanup_schedule (the job is paused for the MVP).
 -- Run with: supabase test db
 --
 -- These tests check the schedule only. The rules for which photos are safe
@@ -30,8 +31,8 @@ select is((select count(*)::int from cron.job where jobname = 'cleanup-proof-ima
   'job: the cleanup job exists once');
 select is((select schedule from cron.job where jobname = 'cleanup-proof-images'), '15 * * * *',
   'job: it runs every hour at :15');
-select ok((select active from cron.job where jobname = 'cleanup-proof-images'),
-  'job: it is active');
+select ok((select not active from cron.job where jobname = 'cleanup-proof-images'),
+  'job: it is paused (cleanup is deferred for the MVP, migration 6)');
 select ok((select command like '%vault.decrypted_secrets%' and command not like '%Bearer ey%'
            from cron.job where jobname = 'cleanup-proof-images'),
   'job: it reads the URL and secret from Vault (no secret in the migration)');

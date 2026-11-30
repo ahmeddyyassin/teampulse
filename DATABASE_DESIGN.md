@@ -1,6 +1,6 @@
 # TeamPulse database design
 
-Status: **Working draft v3, for team review. All 5 migrations, `seed.sql` and the cleanup Edge Function are written and tested locally. Nothing is pushed to the real project yet.**
+Status: **Working draft v3. Migrations 1–5 are deployed to the TeamPulse cloud project. Migration 6 pauses automatic photo cleanup for the MVP (section 14.4); the cleanup Edge Function is written but not deployed.**
 
 This document turns ARCHITECTURE.md sections 3 and 4 into a concrete Supabase (PostgreSQL) schema. **For anything about the database, this document is the reference.** ARCHITECTURE.md only summarises it.
 
@@ -65,7 +65,8 @@ supabase/
 │   ├── <timestamp>_functions_and_triggers.sql  # 2. helpers, triggers, RPC and cleanup functions, execute grants
 │   ├── <timestamp>_security.sql                # 3. table/column grants, RLS policies, Realtime
 │   ├── <timestamp>_storage.sql                 # 4. bucket + storage.objects policies
-│   └── <timestamp>_cleanup_schedule.sql        # 5. pg_cron, pg_net, hourly cleanup job
+│   ├── <timestamp>_cleanup_schedule.sql        # 5. pg_cron, pg_net, hourly cleanup job
+│   └── <timestamp>_pause_cleanup_schedule.sql  # 6. pauses the cleanup job (deferred for the MVP)
 ├── functions/
 │   ├── .env                         # local Edge Function secrets (git-ignored, section 14.6)
 │   └── cleanup-proof-images/
@@ -1605,6 +1606,8 @@ create policy "Assignees can upload proof images for their in-progress tasks"
 4. If step 3 fails, just show the error. The unused photo is deleted automatically after 24 hours.
 
 ### 14.4 How automatic cleanup works
+
+> **Deferred for the MVP (migration 6).** The hourly job is **paused**, and the Edge Function isn't deployed. Everything else stays as described here: deleted proofs and unused uploads are still added to `storage_cleanup_queue`, and `submit_proof` still refuses queued photos. Their files simply stay in Storage. To turn cleanup back on, deploy the Edge Function, then add a new migration that sets the job back to `active := true`. The Vault values and the `CLEANUP_SECRET` Edge Function secret are already set on the cloud project.
 
 Supabase doesn't allow deleting Storage files with SQL; it has to go through the **Storage API**. So cleanup has two parts:
 
