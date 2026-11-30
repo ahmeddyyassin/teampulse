@@ -1,6 +1,6 @@
 # TeamPulse database validation
 
-Status: **all 5 migrations tested on the local database. Nothing is deployed to the real Supabase project yet.**
+Status: **migrations 1–5 are deployed to the TeamPulse cloud project (30 November 2026). Migration 6, which pauses automatic photo cleanup for the MVP, is tested locally (section 8).**
 
 - Date: 29 November 2026
 - Branch: `database-migrations`
@@ -118,7 +118,17 @@ A read-only review of the `database-migrations` branch against `main`, before pu
 
    **Action:** nothing to change now. Never expose the `net` schema in the API settings, and never wrap `net` functions in a `public` function.
 
-## 8. Open decisions
+## 8. Automatic photo cleanup deferred for the MVP (30 November 2026)
+
+TeamPulse is a university MVP, so automatic photo cleanup is postponed. The cleanup Edge Function stays in the repository but isn't deployed.
+
+- **Migration 6 (`pause_cleanup_schedule`)** pauses the hourly `cleanup-proof-images` job with `cron.alter_job(..., active := false)`. The job isn't deleted.
+- **Nothing else changes:** all tables, functions, RLS and storage policies, and Vault stay the same. Photos of deleted proofs, and unused uploads, are still listed in `storage_cleanup_queue`; their files just stay in Storage.
+- **Tests:** 328 passed, 0 failed, and `supabase db lint` finds 0 schema errors. In file 05, "job is active" became "job is paused". With the job switched back on, that test fails, so it really checks the pause.
+- **Cloud secrets already set:** the Vault values `project_url` and `cleanup_secret`, and the Edge Function secret `CLEANUP_SECRET`. They match each other (checked by digest only) and are unused while the job is paused.
+- **To turn cleanup back on:** deploy the Edge Function, add a migration that sets `active := true`, then run manual test 24 on the cloud project.
+
+## 9. Open decisions
 
 These don't block deployment:
 
