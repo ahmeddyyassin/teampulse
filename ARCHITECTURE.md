@@ -1,6 +1,6 @@
 # TeamPulse architecture
 
-Status: **draft v5. Goal: a simple, working university MVP that covers every assessment requirement, not a production-grade app.** The AI integration is still pending (section 6).
+Status: **draft v6. Goal: a simple, working university MVP that covers every assessment requirement, not a production-grade app.** The AI feature is decided (the AI Task Distributor, section 6) but not built yet; its AI provider is still to choose.
 
 What exists so far:
 - Packages, Android setup and the folder structure (placeholder files) are done.
@@ -28,7 +28,7 @@ The database is designed in **DATABASE_DESIGN.md**, which is the reference for e
 | Leaders approving their own proof | **Postponed.** Temporary behaviour: allowed. |
 | Android build | **compileSdk 37**; minSdk and targetSdk stay at Flutter's defaults |
 | Package name | Keep **`teampulse_1`** (imports stay `package:teampulse_1/...`) |
-| AI integration | **Pending requirement, blocks finalising the architecture** (section 6). The AI assistant keeps its folder and route, but nothing is built yet. Database migrations go ahead without it; AI tables come later in a new migration. |
+| AI feature | **AI Task Distributor** (mandatory, 15 marks; section 6). It suggests assignments from members' workload and tasks' priorities and deadlines; **the leader approves before anything is assigned**. Not built yet; the AI provider is still to decide. No database changes needed. |
 | Profile visibility | Users only see the profiles of **people who share a project** with them |
 | Task distribution | **Postponed.** Section 9 lists the six work areas; who takes which area is decided later. |
 
@@ -116,8 +116,8 @@ lib/
     ├── notifications/
     │   ├── state/notification_settings_controller.dart
     │   └── screens/notification_settings_screen.dart
-    ├── ai_assistant/             # placeholder screen only until the AI requirement is resolved
-    │   └── screens/ai_assistant_screen.dart
+    ├── ai_assistant/             # AI Task Distributor (section 6); placeholder screen only for now
+    │   └── screens/ai_assistant_screen.dart  # to be renamed ai_distributor/ in foundation step 5
     └── settings/
         └── screens/settings_screen.dart  # profile, theme toggle, logout
 ```
@@ -293,7 +293,7 @@ We use **go_router**, with route names kept in `core/router/app_routes.dart`. Fe
 /tasks/:id                           task detail
 /tasks/:id/edit                      edit task (leaders)
 /tasks/:id/proof                     submit proof (camera + GPS)
-/assistant                           AI assistant (placeholder until the AI requirement is resolved)
+/projects/:id/ai-distributor         AI Task Distributor: review suggested assignments (leaders)
 /settings                            profile, theme
 /settings/notifications              reminder settings
 ```
@@ -301,7 +301,7 @@ We use **go_router**, with route names kept in `core/router/app_routes.dart`. Fe
 - **Login guard:** the router listens to the Supabase auth state from `SupabaseService` (in `core/`). If the user isn't logged in, it sends them to `/login`. It doesn't use `AuthController`, because `core/` must never import a feature.
 - **Registration:** email confirmation is disabled, so after a successful `/register` the user is already logged in, and the router sends them straight to `/projects`.
 - **Leader-only screens:** each screen checks the user's role and shows a "no access" message to members. The database blocks the action anyway.
-- **Responsive layout:** `ResponsiveScaffold` shows a bottom navigation bar on phones and a side rail on wide screens. Its tabs are Projects, My Tasks, Assistant and Settings.
+- **Responsive layout:** `ResponsiveScaffold` shows a bottom navigation bar on phones and a side rail on wide screens. Its tabs are Projects, My Tasks and Settings. (The AI Task Distributor works on one project, so it opens from the project screen instead of a tab.)
 
 ## 6. Services and state
 
@@ -337,19 +337,36 @@ class TaskListController extends ChangeNotifier {
 6. Notification ids must be whole numbers, but task ids are uuids. `NotificationService` turns each task id plus reminder slot into a stable number, and it's the only place that does this.
 7. **Limitation (accepted):** the phone only learns about changes when the app is opened. If a leader assigns or moves a task while your app is closed, your reminders update the next time you open TeamPulse.
 
-### AI integration: pending requirement
+### AI Task Distributor (decided 1 December 2026, not built yet)
 
-The AI task assistant is a **mandatory feature**: it's worth **15 marks** in the university assessment, so it must be built before submission. It is **not designed yet**, and nothing is implemented. **This architecture can't be finalised until it is.** Until then, only the placeholder screen and the `/assistant` route exist, and no AI packages, Edge Functions or tables are added.
+The AI feature is **mandatory**: it's worth **15 marks** in the university assessment, so it must be built before submission.
 
-Fixed so far:
-- The app never holds an AI key. It calls a Supabase Edge Function, which keeps the key in Edge Function secrets.
+**Decision:** the AI feature is an **AI Task Distributor**. It suggests who should do each unassigned task in a project. **The project leader reviews every suggestion, and nothing is assigned until the leader approves it.**
 
-Still to decide:
-1. **Provider** and model.
-2. **Features:** what the assistant does, for example prioritising "my tasks", splitting a task into steps, or summarising project progress.
-3. **Data and privacy:** which task, project or chat data may be sent to an outside AI provider, and whether users must agree to it.
-4. **Cost control:** limits per user or per project. This may need a database table to count requests (DATABASE_DESIGN.md section 18).
-5. **Ownership:** which work area builds it (currently listed under area F).
+**What the AI considers:**
+- each member's **current workload**: their unfinished tasks, with priority and deadline;
+- each unassigned task's **priority** and **deadline**.
+
+**How it works (planned):**
+1. A leader opens **"Suggest assignments"** from the project screen: `/projects/:id/ai-distributor` (leaders only).
+2. The app calls a Supabase Edge Function, `ai-task-distributor`, with the project id. The call carries the leader's login, so the function reads data **with the leader's own permissions** (Row Level Security). It also checks that the caller is a leader of that project.
+3. The function collects the project's unassigned `todo` tasks and each member's unfinished tasks, then sends the AI only what it needs: task titles, priorities, deadlines and workload counts. **Members are sent as "Member 1", "Member 2", …**, never with names, emails or chat messages. The function maps the labels back to user ids.
+4. The AI returns one suggestion per task: a member and a short reason. The function **checks every suggestion**: the task must still be unassigned and in this project, and the person must be a member. It drops any that fail.
+5. The app shows the suggestions. For each one, the leader can **accept**, **change the member**, or **skip**.
+6. When the leader confirms, the app assigns the accepted tasks with a **normal task update** (`assignee_id`), exactly like assigning by hand. The database rules still apply: only leaders can assign, and only to project members. **The AI never writes to the database.**
+7. If the AI is unavailable or gives no usable suggestions, the screen says so, and the leader assigns tasks by hand as usual.
+
+**Fixed rules:**
+- The app never holds an AI key. It lives only in Edge Function secrets.
+- **No database changes are needed** for the MVP: the function reads existing tables, and assignments use the existing permissions.
+- Cost control for the MVP: only leaders can call it, one request per button press, for one project.
+- The Edge Function is written by work area F. Only the database owner deploys it, after team review, as with every deployment.
+
+**Still to decide** (needed before building it):
+1. **AI provider and model**, and who holds the API key.
+2. Whether a simple **daily limit** per project is needed (it would need a migration).
+
+**Not built yet:** only the placeholder screen exists. There are no AI packages, Edge Function or keys.
 
 ## 7. Dependencies between features
 
@@ -360,7 +377,7 @@ Still to decide:
                 └───────────────▲────────────────┘
                                 │ every feature depends on core only
  ┌──────┬──────────┬───────┬────┴─────┬──────┬───────────────┬──────────┐
- auth  projects   tasks  proof_of_work chat notifications  ai_assistant settings
+ auth  projects   tasks  proof_of_work chat notifications ai_distributor settings
 ```
 
 Runtime links (they go through core, never through direct imports):
@@ -369,7 +386,8 @@ Runtime links (they go through core, never through direct imports):
 - tasks → calls `start_task` and `reopen_task`
 - proof_of_work → `LocationService`, `StorageService`; calls `submit_proof`, `withdraw_proof` and `review_proof`; it opens from task detail by route
 - projects → reads the `project_progress` view; calls `add_member_by_email` and `set_member_role`; opens tasks, chat and proof review by route
-- notifications → `PreferencesService` (reminder times) and `NotificationService`
+- notifications → `NotificationService` (reminder times are fixed for the MVP)
+- ai_distributor → calls the `ai-task-distributor` Edge Function; reads `project_members`; writes only `tasks.assignee_id`, for suggestions the leader approved; opened from project detail by route
 - settings → `ThemeController`, and opens notification settings by route
 - router → `SupabaseService` auth state
 
@@ -465,7 +483,7 @@ The app splits into six areas that can be worked on in parallel. Who takes which
 | C | Tasks, assignment, deadlines, reopening | `features/tasks` |
 | D | Proof of work, camera, GPS, Google Maps, proof review (the photo cleanup Edge Function is postponed) | `features/proof_of_work`, `LocationService`, `StorageService` |
 | E | Group chat (Supabase Realtime) | `features/chat` |
-| F | Deadline notifications; AI assistant once the requirement is resolved | `features/notifications`, `features/ai_assistant`, `NotificationService`, `PreferencesService` |
+| F | **AI Task Distributor** (the screen and the `ai-task-distributor` Edge Function; 15 marks) and deadline notifications | `features/ai_distributor`, `features/notifications`, `NotificationService`, `supabase/functions/ai-task-distributor` (deployed by the database owner) |
 
 The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's changed only through approved migrations, never by one work area alone.
 
@@ -481,6 +499,14 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
 2. **After that:** everyone works in parallel on their own feature branch and opens a pull request for review.
 
 ## 10. Change history
+
+### Draft v6
+
+1. **AI feature decided:** the AI Task Distributor, which suggests assignments for the leader to approve (section 6). It's mandatory (15 marks) and not built yet.
+2. **Navigation:** the `/assistant` tab is replaced by `/projects/:id/ai-distributor` (leaders), so there are three tabs.
+3. **Work area F** now owns the AI Task Distributor and deadline notifications.
+4. **Reminders** are fixed at 24 h and 1 h; changing them is postponed.
+5. **Foundation progress:** models, utilities, services (with safe stubs) and the theme are built.
 
 ### Draft v5
 
@@ -536,9 +562,17 @@ These follow the approved decisions in DATABASE_REVIEW.md.
 
 | # | Decision | Current temporary behaviour |
 |---|---|---|
-| 1 | **AI integration** (section 6). **Blocks finalising the architecture.** | Placeholder screen only |
+| 1 | **AI Task Distributor:** the AI provider and model, and whether a daily limit is needed (section 6). The feature itself is decided. | Placeholder screen only |
 | 2 | **Can a leader approve their own proof?** | Allowed |
-| 3 | **Who owns which work area** | Postponed |
+| 3 | **Who owns which work area** (setup step S8) | **Pending.** Must be decided before feature work starts. |
 | 4 | ~~Who owns the real Supabase project and runs `supabase db push`~~ | **Decided:** Ahmed, the database owner |
 | 5 | **Email enumeration:** any logged-in user can learn whether an email has an account, via `add_member_by_email` in their own project | Accepted for now, not rate-limited |
 | 6 | **Proofs of deleted accounts** are deleted with the account | Deleted (admin-only action) |
+
+### Pending setup steps
+
+| Step | What | Why it matters | Status |
+|---|---|---|---|
+| S5 | Turn off **"Confirm email"** in the Supabase dashboard (Authentication → Sign In / Providers → Email) | Without it, users aren't logged in straight after registering | **Pending** |
+| S7 | Protect the `main` branch on GitHub (pull request and one review required) | Stops anyone pushing directly to `main` | **Pending** |
+| S8 | Assign the six work areas (section 9) to team members | Needed before feature work starts | **Pending** |

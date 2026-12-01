@@ -4,7 +4,7 @@ A university project management app built by a team of six with **Flutter** and 
 
 **Goal:** a simple, working MVP that covers every assessment requirement. It doesn't need to be production-grade.
 
-**Features:** accounts, projects and teams, task assignment, progress tracking, proof of work (camera and GPS), Google Maps, group chat, deadline notifications, AI task assistant, responsive UI, and light and dark mode.
+**Features:** accounts, projects and teams, task assignment, progress tracking, proof of work (camera and GPS), Google Maps, group chat, deadline notifications, an **AI Task Distributor** (suggests who should do each task; the leader approves before anything is assigned), responsive UI, and light and dark mode.
 
 ---
 

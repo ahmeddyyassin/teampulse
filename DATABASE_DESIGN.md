@@ -24,7 +24,7 @@ The SQL is turned into Supabase CLI migration files one at a time (section 2). E
 15. Realtime and authentication settings
 16. Index summary
 17. How to test the rules
-18. Pending requirement: AI integration
+18. AI feature: AI Task Distributor
 19. Change history
 20. Unresolved decisions
 
@@ -1784,17 +1784,18 @@ Use four test accounts: **Owner**, **Leader**, **Member** and **Outsider** (not 
 
 ---
 
-## 18. Pending requirement: AI integration
+## 18. AI feature: AI Task Distributor
 
-The **AI task assistant** is a confirmed feature (CLAUDE.md), but the provider and the exact functions haven't been chosen. **The database design is not final until this is resolved.** The AI feature may need:
+**Decided (1 December 2026):** the AI feature is an **AI Task Distributor**. It suggests who should do each unassigned task, based on members' workload and the tasks' priorities and deadlines. **The leader approves each suggestion before it's applied.** The full design is in ARCHITECTURE.md section 6. Not built yet.
 
-- a table to limit or log AI requests per user (to control cost);
-- a database function or view that gives the AI a safe summary of a user's tasks;
-- rules about what task data may be sent to an outside AI provider (privacy).
+**No database changes are needed for the MVP:**
+- An Edge Function (`ai-task-distributor`) reads `tasks` and `project_members` **with the leader's own permissions**, so the existing Row Level Security applies.
+- Approved suggestions are applied as normal task updates of `assignee_id`. The existing rules still hold: only leaders can assign, only to project members, and not while a proof waits for review (sections 10.3, 10.4 and 12).
+- The AI never writes to the database.
 
-The AI key will **only** live in Edge Function secrets, never in the app or in the database (ARCHITECTURE.md section 6).
+The AI key will **only** live in Edge Function secrets, never in the app or in the database.
 
-**Approved:** the migrations in section 2 go ahead before the AI integration is decided. Any AI tables or functions are added later in a new migration.
+**Only if the team decides it's needed:** a small table to count AI requests per project for a daily limit. That would be a new migration made by the database owner.
 
 ---
 
@@ -1850,8 +1851,8 @@ These come from DATABASE_REVIEW.md, whose five decisions were approved.
 
 | # | Decision | Current temporary behaviour |
 |---|---|---|
-| 1 | **AI integration:** provider, features, data sent, any tables needed. **Blocks finalising the architecture and database.** | No AI tables or functions |
+| 1 | **AI Task Distributor** (decided, section 18): the AI provider, and whether a daily request limit (a new table) is needed | No AI tables or functions; none are needed for the MVP |
 | 2 | **Can a leader approve their own proof?** | Allowed (11.6) |
 | 3 | **Email enumeration:** any logged-in user can create a project and use `add_member_by_email` to learn whether an email has an account. Accept for a university project, or add rate limiting? | Accepted, not limited |
-| 4 | **Who runs `supabase db push`** and owns the real Supabase project | Not decided |
+| 4 | ~~**Who runs `supabase db push`** and owns the real Supabase project~~ | **Decided:** Ahmed, the database owner |
 | 5 | **Proofs of deleted accounts:** deleting an account also deletes the proofs they submitted (and their photos). Keep, or keep proofs with no submitter? | Deleted with the account |

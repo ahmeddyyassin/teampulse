@@ -151,5 +151,5 @@ These don't block deployment:
 | Decision | Current behaviour |
 |---|---|
 | Can leaders approve their own proofs? | Allowed for now (DATABASE_DESIGN.md 11.6) |
-| AI task assistant: provider and what data it may receive | Not decided. It will be added later in a new migration (section 18). |
+| AI Task Distributor (decided 1 December 2026; ARCHITECTURE.md section 6): which AI provider, and whether a daily request limit is needed | Not built. No database changes are needed for the MVP (DATABASE_DESIGN.md section 18). |
 | What happens to the proofs of deleted accounts | Deleted together with the account |

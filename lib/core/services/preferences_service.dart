@@ -35,7 +35,13 @@ class PreferencesService {
     );
   }
 
+  /// Saves the theme mode. Never throws: if saving fails, the choice still
+  /// applies while the app is open.
   Future<void> setThemeMode(ThemeMode mode) async {
-    await _prefs?.setString(_themeModeKey, mode.name);
+    try {
+      await _prefs?.setString(_themeModeKey, mode.name);
+    } catch (error) {
+      debugPrint('PreferencesService: could not save theme ($error)');
+    }
   }
 }
