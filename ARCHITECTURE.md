@@ -316,13 +316,15 @@ class TaskListController extends ChangeNotifier {
 }
 ```
 
-| Service (in `core/services/`) | What it does | Why it's shared |
-|---|---|---|
-| `SupabaseService` | One Supabase client, plus the current user and auth state stream | Everyone talks to the database; the router needs the login state |
-| `NotificationService` | `init()`, `scheduleDeadlineReminders(task)`, `cancelReminders(taskId)`, `rescheduleAll(tasks)` | Tasks calls it; the notifications feature changes its settings |
-| `LocationService` | Asks for GPS permission and returns the current position | Proof of work |
-| `StorageService` | `uploadProofImage(...)` builds the correct path, uploads with `upsert: false`, and returns the path; `signedUrl(path)` returns a temporary link. It never deletes files (only the cleanup job does, and it's paused for the MVP). | Proof of work, and profile avatars later |
-| `PreferencesService` | Reads and writes saved settings (theme mode, reminder times) | Theme, notifications and settings all use it |
+| Service (in `core/services/`) | What it does | Why it's shared | Status |
+|---|---|---|---|
+| `SupabaseService` | The one Supabase `client`, plus `isLoggedIn` and `currentUserId`. It's a `ChangeNotifier` that notifies on every login and logout. | Everyone talks to the database; the router needs the login state | **Built** |
+| `PreferencesService` | Saves the light/dark mode choice. `load()` never throws; if the phone's storage can't be opened, the choice just isn't remembered. | Theme and settings | **Built** (theme only) |
+| `NotificationService` | `init()`, `scheduleDeadlineReminders(task)`, `cancelReminders(taskId)`, `rescheduleAll(tasks)`. Fixed reminders: `reminderOffsets` = 24 h and 1 h. | Tasks calls it | **Safe stub:** every method does nothing. Area F builds it. |
+| `LocationService` | `currentPosition()`: asks for GPS permission and returns the position, or null when it isn't available | Proof of work | **Safe stub:** returns null. Area D builds it. |
+| `StorageService` | `proofImagePath(...)` builds the required path (built). `uploadProofImage(...)` uploads with `upsert: false` and returns the path; `signedUrl(path)` returns a one-hour link. It never deletes files. | Proof of work, and profile avatars later | **Partly built:** the path is done. Upload and `signedUrl` fail with an `UnimplementedError` until area D builds them. |
+
+**Stubs are safe:** nothing that runs at startup can fail. The notification stubs do nothing, and the location stub returns "no position". The two storage methods fail with a clear error, which the calling screen shows, instead of pretending a photo was uploaded.
 
 ### Deadline reminders (local notifications)
 
@@ -330,14 +332,14 @@ class TaskListController extends ChangeNotifier {
 2. Reminders are only scheduled for tasks **assigned to the current user** that aren't `done`. Every task has a deadline, so every such task gets reminders.
 3. When "My tasks" loads, the tasks feature calls `rescheduleAll(myTasks)`. This cancels the old reminders and schedules fresh ones, so reassigned, deleted or changed tasks are handled.
 4. When the user creates, edits or completes a task on their own phone, the tasks feature calls `scheduleDeadlineReminders(task)` or `cancelReminders(taskId)` straight away.
-5. The default reminders are **24 hours and 1 hour before `due_date`**, and the user can change them in `/settings/notifications`. A reminder time that's already past is skipped.
+5. Reminders are **fixed at 24 hours and 1 hour before `due_date`** (`NotificationService.reminderOffsets`). A reminder time that's already past is skipped. **Changing the reminder times is postponed for the MVP:** `/settings/notifications` only shows the fixed times.
    - Reminders use **inexact alarms**: schedule with `AndroidScheduleMode.inexactAllowWhileIdle`. Android may deliver them a few minutes late to save battery, which is fine for deadline reminders. This way the app doesn't need the `SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM` permissions, which need an extra user prompt and face Google Play restrictions. Don't use the exact schedule modes without team approval.
 6. Notification ids must be whole numbers, but task ids are uuids. `NotificationService` turns each task id plus reminder slot into a stable number, and it's the only place that does this.
 7. **Limitation (accepted):** the phone only learns about changes when the app is opened. If a leader assigns or moves a task while your app is closed, your reminders update the next time you open TeamPulse.
 
 ### AI integration: pending requirement
 
-The AI task assistant is a **confirmed feature** (CLAUDE.md), but it is **not designed yet**. **This architecture can't be finalised until it is.** Until then, only the placeholder screen and the `/assistant` route exist, and no AI packages, Edge Functions or tables are added.
+The AI task assistant is a **mandatory feature**: it's worth **15 marks** in the university assessment, so it must be built before submission. It is **not designed yet**, and nothing is implemented. **This architecture can't be finalised until it is.** Until then, only the placeholder screen and the `/assistant` route exist, and no AI packages, Edge Functions or tables are added.
 
 Fixed so far:
 - The app never holds an AI key. It calls a Supabase Edge Function, which keeps the key in Edge Function secrets.

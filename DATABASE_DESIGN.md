@@ -1605,7 +1605,7 @@ create policy "Assignees can upload proof images for their in-progress tasks"
 1. Take the photo and read the GPS position.
 2. Upload it to `proof-images` at the correct path.
 3. Call `submit_proof(...)` with that path, within 12 hours of uploading.
-4. If step 3 fails, just show the error. The unused photo is deleted automatically after 24 hours.
+4. If step 3 fails, just show the error. The unused photo is listed for cleanup after 24 hours. (Automatic cleanup is paused for the MVP, so the file stays in Storage for now.)
 
 ### 14.4 How automatic cleanup works
 
