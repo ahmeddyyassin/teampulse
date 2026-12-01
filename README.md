@@ -53,8 +53,8 @@ If you start the app without `env.json`, it shows a message explaining what's mi
 | Shared foundation (`lib/core/`, `app.dart`, `main.dart`) | Finished: models, services, theme, widgets, router, placeholder screens |
 | Feature screens (work areas A–F) | Not started |
 | **AI Task Distributor** (mandatory, 15 marks) | Designed (ARCHITECTURE.md section 6), not built. The AI provider is still to choose. |
-| S5: turn off "Confirm email" in Supabase | Pending |
-| S7: protect the `main` branch on GitHub | Pending |
+| S5: turn off "Confirm email" in Supabase | Done (1 December 2026) |
+| S7: protect the `main` branch on GitHub | Done (1 December 2026) |
 | S8: assign the six work areas | Pending: needed before feature work starts |
 
 ## Using the shared code in your feature
@@ -94,7 +94,7 @@ If you start the app without `env.json`, it shows a message explaining what's mi
    ```
 2. Commit small steps with clear messages, then push your branch: `git push -u origin feature/<short-name>`.
 3. Open a **pull request** into `main` on GitHub. Another team member reviews it before it's merged.
-4. **Never push directly to `main`.**
+4. **Never push directly to `main`.** GitHub enforces this: `main` is protected, so every change needs a pull request with **one approval from someone other than its author**, and `main` can't be force-pushed or deleted.
 
 ---
 
@@ -103,7 +103,7 @@ If you start the app without `env.json`, it shows a message explaining what's mi
 - **It's already finished and deployed:** tables, Row Level Security, functions, photo storage and realtime chat. Just use it from the app.
 - **The database protects the data,** not the app. The app should hide buttons a user can't use, but even if a button is visible by mistake, the database still refuses actions that aren't allowed. For example, a task's status can only change through the workflow functions (`start_task`, `submit_proof`, `review_proof`), never with a direct update.
 - **Need a database change?** Ask the database owner. Changes are made only through migration files in `supabase/migrations/`, never by clicking in the Supabase dashboard.
-- **Test accounts:** there are no shared test accounts in the cloud. Register your own from the app. Once email confirmation is turned off in the cloud project (still pending), you'll be logged in straight after registering.
+- **Test accounts:** there are no shared test accounts in the cloud. Register your own from the app once work area A has built the Register screen. Email confirmation is off in the cloud project, so you're logged in straight after registering.
 - Automatic deletion of old proof photos is **paused** for the MVP.
 
 ## Documentation

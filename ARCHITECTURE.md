@@ -13,7 +13,7 @@ What exists so far:
   - a placeholder screen for every route.
 - **The app runs on the emulator:** it connects to Supabase using `env.json`, opens on the Log in screen, and follows the phone's light or dark mode.
 - **Not built yet:** every feature screen (work areas A–F, section 9), including the **mandatory AI Task Distributor** (section 6).
-- **Before feature work starts:** the pending setup steps S5, S7 and S8 (section 11).
+- **Before feature work starts:** the pending setup step S8 (section 11). S5 and S7 are done.
 
 The database is designed in **DATABASE_DESIGN.md**, which is the reference for everything about the database; sections 3 and 4 here only summarise it.
 
@@ -521,7 +521,7 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
    - everything in `core/`: models, services (safe stubs where an area builds them), theme, widgets, router (done)
    - placeholder screens for every route, connected in `app.dart` and `main.dart` (done)
    - the database: migrations 1–6 and their tests (done and deployed to the cloud project)
-2. **Before feature work:** finish the pending setup steps S5, S7 and S8 (section 11).
+2. **Before feature work:** finish the pending setup step S8 (section 11). S5 and S7 are done.
 3. **After that:** everyone works in parallel on their own feature branch and opens a pull request for review. Work area F starts the **AI Task Distributor** early, because it's mandatory (15 marks) and its AI provider still has to be chosen.
 
 ## 10. Change history
@@ -600,6 +600,6 @@ These follow the approved decisions in DATABASE_REVIEW.md.
 
 | Step | What | Why it matters | Status |
 |---|---|---|---|
-| S5 | Turn off **"Confirm email"** in the Supabase dashboard (Authentication → Sign In / Providers → Email) | Without it, users aren't logged in straight after registering | **Pending** |
-| S7 | Protect the `main` branch on GitHub (pull request and one review required) | Stops anyone pushing directly to `main` | **Pending** |
+| S5 | Turn off **"Confirm email"** in the Supabase dashboard (Authentication → Sign In / Providers → Email) | Without it, users aren't logged in straight after registering | **Done** (1 December 2026; checked read-only: the project's auth settings show `mailer_autoconfirm: true`) |
+| S7 | Protect the `main` branch on GitHub (pull request and one review required) | Stops anyone pushing directly to `main` | **Done** (1 December 2026). Ruleset "Protect main": active, targets the default branch, deletions restricted, force pushes blocked, 1 approval required (checked read-only through the GitHub API). Empty bypass list (confirmed on the ruleset's settings page, which only an admin can see). |
 | S8 | Assign the six work areas (section 9) to team members | Needed before feature work starts | **Pending** |
