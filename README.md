@@ -1,17 +1,94 @@
-# teampulse_1
+# TeamPulse
 
-A new Flutter project.
+A university project management app built by a team of six with **Flutter** and **Supabase**.
 
-## Getting Started
+**Goal:** a simple, working MVP that covers every assessment requirement. It doesn't need to be production-grade.
 
-This project is a starting point for a Flutter application.
+**Features:** accounts, projects and teams, task assignment, progress tracking, proof of work (camera and GPS), Google Maps, group chat, deadline notifications, AI task assistant, responsive UI, and light and dark mode.
 
-A few resources to get you started if this is your first Flutter project:
+---
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## First-time setup
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+You need:
+- Flutter 3.50 or later
+- Android Studio, with an emulator that includes **Google Play** (needed for maps) and the **Android SDK Platform 37** (SDK Manager)
+- Git
+
+You **don't** need Docker or the Supabase CLI. Everyone develops against the shared TeamPulse cloud project. Only the database owner works on the database (see "Database" below).
+
+1. **Get the code**
+   ```
+   git clone https://github.com/ahmeddyyassin/teampulse.git
+   cd teampulse
+   flutter pub get
+   ```
+2. **Add the Supabase settings**
+   - Copy `env.example.json` to a new file called `env.json` in the same folder.
+   - Fill in `SUPABASE_PUBLISHABLE_KEY`: in the Supabase dashboard, open **Project Settings → API Keys** and copy the **publishable** key.
+   - `env.json` is git-ignored. The publishable key is meant to be public, but still don't post it publicly.
+3. **Optional: add the Google Maps key** (only needed if you work on maps). Add this line to `android/local.properties`, which is git-ignored:
+   ```
+   MAPS_API_KEY=the_key_shared_privately_by_the_team
+   ```
+   Without it, maps show blank and everything else works.
+
+## Run and check
+
+```
+flutter run --dart-define-from-file=env.json
+flutter analyze
+flutter test
+```
+
+If you start the app without `env.json`, it shows a message explaining what's missing.
+
+---
+
+## Team rules
+
+1. **Follow the architecture** in `ARCHITECTURE.md`: feature folders, Provider for state, go_router for navigation.
+2. **Work only in your own area.** Your feature lives in `lib/features/<your_feature>/`.
+3. **Shared files need team approval before you change them:**
+   - everything in `lib/core/`
+   - `lib/app.dart` and `lib/main.dart`
+   - `pubspec.yaml`
+   - everything in `android/`
+   - everything in `supabase/`
+4. **Never commit secrets:** no keys, passwords or tokens in code or in git. Use `env.json` and `android/local.properties`.
+5. **Import Material from `package:material_ui/material_ui.dart`,** not `package:flutter/material.dart`, which is deprecated in Flutter 3.50. Tutorials and AI tools often produce the old import, so fix it when you see it.
+6. **Keep the code simple and readable.** If an AI tool writes code for you, make sure you understand it before committing.
+7. **Only build what's required.** Ask the team before adding packages, features or big changes.
+8. **Test before every commit.** Run the app on the emulator, then `flutter analyze` and `flutter test`.
+
+## Git workflow
+
+1. Always start from an up-to-date `main`:
+   ```
+   git switch main
+   git pull
+   git switch -c feature/<short-name>
+   ```
+2. Commit small steps with clear messages, then push your branch: `git push -u origin feature/<short-name>`.
+3. Open a **pull request** into `main` on GitHub. Another team member reviews it before it's merged.
+4. **Never push directly to `main`.**
+
+---
+
+## Database (Supabase)
+
+- **It's already finished and deployed:** tables, Row Level Security, functions, photo storage and realtime chat. Just use it from the app.
+- **The database protects the data,** not the app. The app should hide buttons a user can't use, but even if a button is visible by mistake, the database still refuses actions that aren't allowed. For example, a task's status can only change through the workflow functions (`start_task`, `submit_proof`, `review_proof`), never with a direct update.
+- **Need a database change?** Ask the database owner. Changes are made only through migration files in `supabase/migrations/`, never by clicking in the Supabase dashboard.
+- **Test accounts:** there are no shared test accounts in the cloud. Register your own from the app. Once email confirmation is turned off in the cloud project (still pending), you'll be logged in straight after registering.
+- Automatic deletion of old proof photos is **paused** for the MVP.
+
+## Documentation
+
+| File | Read it when you need |
+|---|---|
+| `README.md` | Setup, team rules and workflow (this page) |
+| `ARCHITECTURE.md` | The app structure, the work areas, how features fit together |
+| `DATABASE_DESIGN.md` | The tables, the functions the app calls, and the permission rules |
+| `DATABASE_VALIDATION.md` | Test results and the deployment record |
+| `DATABASE_REVIEW.md` | The history of the database review and its decisions |

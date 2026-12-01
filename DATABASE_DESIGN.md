@@ -79,7 +79,9 @@ Timestamps are added by the CLI. The order matters: SQL functions are checked wh
 
 Until migration 3 is applied, the new tables have Supabase's default access and no RLS. That's fine on a local database, but **the migrations are only ever pushed to the real project together**, after all of them pass their tests.
 
-### 2.2 Setup on each developer's computer
+### 2.2 Setup on the database owner's computer
+
+Only the database owner needs these tools. Everyone else develops against the shared cloud project and needs only Flutter (README.md).
 
 | Requirement | Install | Note |
 |---|---|---|
