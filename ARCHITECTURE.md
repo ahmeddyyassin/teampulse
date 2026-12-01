@@ -114,10 +114,9 @@ lib/
     │   ├── screens/chat_screen.dart
     │   └── widgets/  message_bubble.dart, message_input.dart
     ├── notifications/
-    │   ├── state/notification_settings_controller.dart
-    │   └── screens/notification_settings_screen.dart
-    ├── ai_assistant/             # AI Task Distributor (section 6); placeholder screen only for now
-    │   └── screens/ai_assistant_screen.dart  # to be renamed ai_distributor/ in foundation step 5
+    │   └── screens/notification_settings_screen.dart  # shows the fixed reminder times
+    ├── ai_distributor/           # AI Task Distributor (section 6); placeholder screen only for now
+    │   └── screens/ai_distributor_screen.dart
     └── settings/
         └── screens/settings_screen.dart  # profile, theme toggle, logout
 ```
@@ -277,28 +276,36 @@ The exact rules, SQL and tests are in DATABASE_DESIGN.md sections 8–14 and 17.
 
 ## 5. Navigation
 
-We use **go_router**, with route names kept in `core/router/app_routes.dart`. Features open each other by route name, for example `context.push(AppRoutes.taskDetail(id))`, so nobody imports another person's screen.
+We use **go_router**. Every address is in `core/router/app_routes.dart`, and `core/router/app_router.dart` connects each one to its screen. Features open each other through `AppRoutes`, so nobody types a path or imports another person's screen:
+
+```dart
+context.go(AppRoutes.myTasks);              // switch tab
+context.push(AppRoutes.taskDetail(task.id)); // open a screen on top (back button returns)
+```
 
 ```
-/login, /register                    (signed out only)
-── shell with nav bar ─────────────
-/projects                            project list
+/login, /register                    (logged out only)
+── inside the tab frame (ResponsiveScaffold) ──
+/projects                            Projects tab: project list
+/projects/new                        create project
 /projects/:id                        project detail + progress
 /projects/:id/members                team management
 /projects/:id/chat                   group chat
 /projects/:id/tasks/new              create/assign task (leaders)
 /projects/:id/proofs/review          proofs waiting for review (leaders)
 /projects/:id/proof-map              map of proofs
-/tasks                               "My tasks" (sorted by deadline)
+/projects/:id/ai-distributor         AI Task Distributor: review suggested assignments (leaders)
+/tasks                               My Tasks tab (sorted by deadline)
 /tasks/:id                           task detail
 /tasks/:id/edit                      edit task (leaders)
 /tasks/:id/proof                     submit proof (camera + GPS)
-/projects/:id/ai-distributor         AI Task Distributor: review suggested assignments (leaders)
-/settings                            profile, theme
-/settings/notifications              reminder settings
+/settings                            Settings tab: profile, theme, log out
+/settings/notifications              shows the fixed reminder times
 ```
 
-- **Login guard:** the router listens to the Supabase auth state from `SupabaseService` (in `core/`). If the user isn't logged in, it sends them to `/login`. It doesn't use `AuthController`, because `core/` must never import a feature.
+- Every placeholder screen already receives the id from its address, for example `TaskDetailScreen(taskId: ...)`. `TaskFormScreen` handles both "new task" (`projectId`) and "edit task" (`taskId`).
+- **Login guard:** the router listens to `SupabaseService` (in `core/`). Logged-out users can only see `/login` and `/register`; logged-in users are sent from those to `/projects`. The rule is the small function `AppRouter.redirect`, which tests check with a **fake login state** (in `test/` only). The app itself has no way to skip logging in.
+- **The one exception to "core never imports a feature":** `app_router.dart` imports the feature **screens**, because it has to connect them to their addresses. It never imports a feature's state or data.
 - **Registration:** email confirmation is disabled, so after a successful `/register` the user is already logged in, and the router sends them straight to `/projects`.
 - **Leader-only screens:** each screen checks the user's role and shows a "no access" message to members. The database blocks the action anyway.
 - **Responsive layout:** `ResponsiveScaffold` shows a bottom navigation bar on phones and a side rail on wide screens. Its tabs are Projects, My Tasks and Settings. (The AI Task Distributor works on one project, so it opens from the project screen instead of a tab.)
@@ -392,7 +399,7 @@ Runtime links (they go through core, never through direct imports):
 - router → `SupabaseService` auth state
 
 **Rules:**
-1. A feature may import `core/` and its own folder, and nothing else. `core/` never imports a feature.
+1. A feature may import `core/` and its own folder, and nothing else. `core/` never imports a feature, except `core/router/app_router.dart`, which imports feature screens to connect them to their addresses (section 5).
 2. A feature's repository may **read** any table it's allowed to see, but it only **writes** to the tables (or calls the RPC functions) that belong to its own feature.
 3. If two features need the same code, it moves into `core/` (with approval).
 4. Models only change when the database changes, and both changes are agreed together, through a new approved migration.
@@ -506,7 +513,7 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
 2. **Navigation:** the `/assistant` tab is replaced by `/projects/:id/ai-distributor` (leaders), so there are three tabs.
 3. **Work area F** now owns the AI Task Distributor and deadline notifications.
 4. **Reminders** are fixed at 24 h and 1 h; changing them is postponed.
-5. **Foundation progress:** models, utilities, services (with safe stubs), the theme and the shared widgets are built.
+5. **Foundation progress:** models, utilities, services (with safe stubs), the theme, the shared widgets and the router (login guard, three tabs, every route with a placeholder screen) are built. The `ai_assistant` folder is renamed `ai_distributor`, `/projects/new` is added, and the notification settings controller is removed (the screen only shows the fixed times).
 6. **Simplicity:** TeamPulse is a first-year project by six beginner students. Shared code stays small and plain: simple widgets, no extra abstractions.
 
 ### Draft v5
