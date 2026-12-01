@@ -132,7 +132,7 @@ The seed rows use their own ids (starting `5eed…`), and the automatic tests us
 |---|---|
 | All app tables live in the `public` schema. | That's what the Supabase client reads by default. |
 | Table and column names use `snake_case`. | PostgreSQL convention. Dart models map them to `camelCase` in `fromJson` and in their write methods. |
-| The app only sends the columns it's allowed to write (section 12). Models have `fromJson` for reading, plus `toInsertJson` / `toUpdateJson` with only the writable columns, and no "send everything" `toJson`. | Sending `id`, `status`, `owner_id`, `created_by`, `sender_id` or `created_at` is refused with "permission denied". |
+| The app only sends the columns it's allowed to write (section 12). Models have `fromJson` for reading, plus static `insertJson` / `updateJson` methods with only the writable columns (ARCHITECTURE.md section 3), and no "send everything" `toJson`. | Sending `id`, `status`, `owner_id`, `created_by`, `sender_id` or `created_at` is refused with "permission denied". |
 | Primary keys are `uuid`, generated with `gen_random_uuid()`. | Ids can't be guessed and are safe to create anywhere. |
 | All times use `timestamptz`. | Stored in UTC, shown in the phone's local time. Needed for correct deadline reminders. |
 | Short text fields have length limits (`check` constraints). | Stops empty names and huge texts reaching the database. |

@@ -60,7 +60,7 @@ lib/
 │   │   ├── profile.dart
 │   │   ├── project.dart
 │   │   ├── project_member.dart   # includes MemberRole enum (leader / member)
-│   │   ├── project_progress.dart # the project_progress view (planned, not created yet)
+│   │   ├── project_progress.dart # the project_progress view (read-only)
 │   │   ├── task.dart             # includes TaskStatus enum
 │   │   ├── proof_of_work.dart    # includes ProofStatus enum
 │   │   └── message.dart
@@ -71,8 +71,9 @@ lib/
 │   │   ├── storage_service.dart       # uploads images, creates signed URLs
 │   │   └── preferences_service.dart   # shared_preferences keys (theme, reminder times)
 │   ├── utils/
-│   │   ├── date_formatter.dart
-│   │   └── validators.dart
+│   │   ├── date_formatter.dart   # "3 Dec 2026, 14:00", "Due in 2 days", in local time
+│   │   ├── validators.dart       # form checks with the database's length limits
+│   │   └── text_helpers.dart     # emptyToNull, displayName ("Former member" / "Deleted user")
 │   └── widgets/                  # shared UI components
 │       ├── app_button.dart
 │       ├── app_text_field.dart
@@ -147,8 +148,13 @@ Full details (column types, keys, constraints, indexes and SQL) are in **DATABAS
 **Model rules:**
 - Each model in `core/models/` matches one table or view.
 - `fromJson` reads every column.
-- To write, a model has `toInsertJson()` and/or `toUpdateJson()`, which contain **only the columns the app may write** (DATABASE_DESIGN.md section 12). There's no "send everything" `toJson()`. The database refuses `id`, `status`, `owner_id`, `created_by`, `sender_id` and `created_at` with "permission denied".
-- `ProjectProgress` (for the `project_progress` view) is read-only, so it only has `fromJson`.
+- To write, a model has static `insertJson(...)` and/or `updateJson(...)` methods, which return **only the columns the app may write** (DATABASE_DESIGN.md section 12), for example `supabase.from('tasks').insert(Task.insertJson(...))`. There's no "send everything" `toJson()`. The database refuses `id`, `status`, `owner_id`, `created_by`, `sender_id` and `created_at` with "permission denied".
+  - `Profile.updateJson`, `Project.insertJson` / `updateJson`, `Task.insertJson` / `updateJson`, `Message.insertJson`.
+  - Text is trimmed, an empty optional text is sent as null, and deadlines are sent in UTC.
+- Read-only models only have `fromJson`: `ProjectProgress` (a view), `ProofOfWork` (written only by the proof functions) and `ProjectMember` (written only by `add_member_by_email` and `set_member_role`; removing a member is a delete).
+- `ProjectMember.profile` is filled when the query embeds it: `.select('*, profiles(*)')`.
+- Each enum has `dbValue` (the database text, such as `in_progress`), `label` (the text shown in the app, such as "In progress") and `fromDb(...)`. They live in the model file of their table: `TaskStatus` and `TaskPriority` in `task.dart`, `ProofStatus` in `proof_of_work.dart`, `MemberRole` in `project_member.dart`.
+- The models were checked against the deployed cloud database (columns, enums, length limits and write permissions) on 1 December 2026.
 - Fields that can be null in the database are nullable in Dart. For example: `Task.assigneeId`, `Message.senderId` and `ProofOfWork.reviewedBy`.
 
 | Table / view | Main columns | Used by |
