@@ -1,14 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Work area A (see ARCHITECTURE.md section 9).
+/// Shared file: changes need team approval.
 ///
-/// Loading indicator.
-// TODO: Implement. Placeholder only.
+/// A spinner in the middle of the screen, shown while data loads.
 class LoadingView extends StatelessWidget {
   const LoadingView({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox.shrink();
+    return const Center(child: CircularProgressIndicator());
   }
 }

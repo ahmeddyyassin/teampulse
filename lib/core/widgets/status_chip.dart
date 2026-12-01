@@ -1,14 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Work area A (see ARCHITECTURE.md section 9).
+import '../models/task.dart';
+
+/// Shared file: changes need team approval.
 ///
-/// Task status label (To do / In progress / Submitted / Done).
-// TODO: Implement. Placeholder only.
+/// A small coloured label with a task's status: "To do", "In progress",
+/// "Submitted" or "Done". The colours come from the theme, so they work in
+/// light and dark mode.
 class StatusChip extends StatelessWidget {
-  const StatusChip({super.key});
+  const StatusChip({super.key, required this.status});
+
+  final TaskStatus status;
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox.shrink();
+    final colors = Theme.of(context).colorScheme;
+    final background = switch (status) {
+      TaskStatus.todo => colors.surfaceContainerHighest,
+      TaskStatus.inProgress => colors.secondaryContainer,
+      TaskStatus.submitted => colors.tertiaryContainer,
+      TaskStatus.done => colors.primaryContainer,
+    };
+    return Chip(
+      label: Text(status.label),
+      backgroundColor: background,
+      visualDensity: VisualDensity.compact,
+    );
   }
 }

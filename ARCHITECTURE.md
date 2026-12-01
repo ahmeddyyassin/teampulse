@@ -75,15 +75,15 @@ lib/
 │   │   ├── validators.dart       # form checks with the database's length limits
 │   │   └── text_helpers.dart     # emptyToNull, displayName ("Former member" / "Deleted user")
 │   └── widgets/                  # shared UI components
-│       ├── app_button.dart
-│       ├── app_text_field.dart
-│       ├── loading_view.dart
-│       ├── error_view.dart
-│       ├── empty_view.dart
-│       ├── user_avatar.dart
+│       ├── app_button.dart       # full-width form button; spinner + disabled while loading
+│       ├── app_text_field.dart   # labelled TextFormField with a validator
+│       ├── loading_view.dart     # centred spinner
+│       ├── error_view.dart       # message + optional "Try again"
+│       ├── empty_view.dart       # "No tasks yet" style message
+│       ├── user_avatar.dart      # initials in a circle (no pictures in v1)
 │       ├── status_chip.dart      # To do / In progress / Submitted / Done
-│       ├── deadline_badge.dart   # "Due in 2 days" / "Overdue"
-│       └── responsive_scaffold.dart  # bottom bar on phones, side rail on tablets
+│       ├── deadline_badge.dart   # "Due in 2 days" / "Overdue" (red); nothing when done
+│       └── responsive_scaffold.dart  # 3 tabs: bottom bar on phones, side rail from 600 px
 │
 └── features/
     ├── auth/
@@ -506,7 +506,8 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
 2. **Navigation:** the `/assistant` tab is replaced by `/projects/:id/ai-distributor` (leaders), so there are three tabs.
 3. **Work area F** now owns the AI Task Distributor and deadline notifications.
 4. **Reminders** are fixed at 24 h and 1 h; changing them is postponed.
-5. **Foundation progress:** models, utilities, services (with safe stubs) and the theme are built.
+5. **Foundation progress:** models, utilities, services (with safe stubs), the theme and the shared widgets are built.
+6. **Simplicity:** TeamPulse is a first-year project by six beginner students. Shared code stays small and plain: simple widgets, no extra abstractions.
 
 ### Draft v5
 
