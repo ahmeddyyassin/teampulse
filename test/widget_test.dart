@@ -12,4 +12,13 @@ void main() {
     // Verify that the welcome text is displayed.
     expect(find.text('Welcome to TeamPulse'), findsOneWidget);
   });
+
+  testWidgets('MissingConfigApp explains how to add env.json', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MissingConfigApp());
+
+    expect(find.textContaining('Supabase settings are missing'), findsOneWidget);
+    expect(find.textContaining('--dart-define-from-file=env.json'), findsOneWidget);
+  });
 }

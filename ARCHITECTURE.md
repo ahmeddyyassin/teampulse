@@ -1,8 +1,14 @@
 # TeamPulse architecture
 
-Status: **draft v4, for team review. Not final:** the AI integration is still a pending requirement (section 6) and must be resolved before this architecture is finalised.
+Status: **draft v5. Goal: a simple, working university MVP that covers every assessment requirement, not a production-grade app.** The AI integration is still pending (section 6).
 
-What exists so far: packages and Android setup are done, and the folder structure has placeholder files. The Supabase CLI is set up locally, and all five database migrations, the local test data (`seed.sql`) and the cleanup Edge Function are written and tested on the local database (nothing is pushed to the real project yet). Nothing else is built yet. The database is designed in **DATABASE_DESIGN.md**, which is the reference for everything about the database; section 3 and 4 here only summarise it.
+What exists so far:
+- Packages, Android setup and the folder structure (placeholder files) are done.
+- The app starts and connects to Supabase using `env.json` (README.md, "First-time setup").
+- The database is finished and deployed to the TeamPulse cloud project (migrations 1–6). Automatic photo cleanup is paused for the MVP.
+- The app's features aren't built yet.
+
+The database is designed in **DATABASE_DESIGN.md**, which is the reference for everything about the database; sections 3 and 4 here only summarise it.
 
 ## 0. Decisions
 
@@ -16,7 +22,8 @@ What exists so far: packages and Android setup are done, and the folder structur
 | Deadlines | **Every task must have a deadline**, set in the future |
 | Deadline reminders | **Local notifications** scheduled on the device (no push notifications), using **inexact alarms** |
 | Task status | **Only changes through the workflow** (start → submit proof → review). Leaders can't set "done" directly. |
-| Evidence photos | **Deleted automatically and safely** when their proof is deleted, by a scheduled cleanup job |
+| Evidence photos | Users can't delete them. Automatic cleanup of unused photos is **paused for the MVP** (migration 6), so they stay in Storage. |
+| Development database | **Everyone uses the shared TeamPulse cloud project.** Only the database owner runs the Supabase CLI and Docker, to change the database through migrations. |
 | Project ownership transfer | **Not implemented.** The creator owns the project for its whole life. |
 | Leaders approving their own proof | **Postponed.** Temporary behaviour: allowed. |
 | Android build | **compileSdk 37**; minSdk and targetSdk stay at Flutter's defaults |
@@ -165,7 +172,7 @@ Full details (column types, keys, constraints, indexes and SQL) are in **DATABAS
 - **Progress tracking isn't a separate table.** The `project_progress` view calculates total, done and overdue tasks, the next deadline, and the percentage done. It's created with `security_invoker = true`, so it follows the same permissions as `tasks`.
 - **Deadlines:** `tasks.due_date` is required, and must be in the future when a task is created or its deadline is changed. "Overdue" means `due_date` has passed and the status isn't `done`. In Dart, `Task.dueDate` is a non-nullable `DateTime`.
 - **Proof photos** go in a **private** Storage bucket called `proof-images` (max 5 MB; JPEG, PNG or WebP), at the path `{project_id}/{task_id}/{user_id}/{timestamp}.jpg`. The table stores this path (`image_path`), not a public URL. The app asks `StorageService` for a short-lived signed URL when it shows the image.
-- **Deleting a project** deletes its members, tasks, proofs and messages. **Deleting a task** deletes its proofs. In both cases the photos are deleted automatically by the cleanup job.
+- **Deleting a project** deletes its members, tasks, proofs and messages. **Deleting a task** deletes its proofs. In both cases the photos are listed for the cleanup job, which is paused for the MVP, so the files stay in Storage for now.
 - **Removing a member** withdraws their pending proofs (photos cleaned up) and turns their unfinished tasks into unassigned `todo` tasks. Their finished tasks keep them as assignee, for history.
 - **Realtime** is turned on for the `messages` table so chat updates live.
 
@@ -308,7 +315,7 @@ class TaskListController extends ChangeNotifier {
 | `SupabaseService` | One Supabase client, plus the current user and auth state stream | Everyone talks to the database; the router needs the login state |
 | `NotificationService` | `init()`, `scheduleDeadlineReminders(task)`, `cancelReminders(taskId)`, `rescheduleAll(tasks)` | Tasks calls it; the notifications feature changes its settings |
 | `LocationService` | Asks for GPS permission and returns the current position | Proof of work |
-| `StorageService` | `uploadProofImage(...)` builds the correct path, uploads with `upsert: false`, and returns the path; `signedUrl(path)` returns a temporary link. It never deletes files; the cleanup job does. | Proof of work, and profile avatars later |
+| `StorageService` | `uploadProofImage(...)` builds the correct path, uploads with `upsert: false`, and returns the path; `signedUrl(path)` returns a temporary link. It never deletes files (only the cleanup job does, and it's paused for the MVP). | Proof of work, and profile avatars later |
 | `PreferencesService` | Reads and writes saved settings (theme mode, reminder times) | Theme, notifications and settings all use it |
 
 ### Deadline reminders (local notifications)
@@ -387,6 +394,8 @@ Runtime links (they go through core, never through direct imports):
 
 ### Developer tools (not part of the app)
 
+These are **only needed by the database owner**. Everyone else develops against the cloud project and needs only Flutter and Android Studio (README.md).
+
 | Tool | Purpose |
 |---|---|
 | **Supabase CLI** (version 3 or later) | Creates and applies database migrations, runs a local Supabase, deploys Edge Functions (DATABASE_DESIGN.md section 2) |
@@ -414,7 +423,12 @@ Runtime links (they go through core, never through direct imports):
 
 ### Secrets and configuration
 
-- **Supabase URL and anon key:** passed with `flutter run --dart-define-from-file=env.json`. `env.json` is listed in `.gitignore`, and `env.example.json` (with empty values) is committed so everyone knows which keys are needed. The anon key is meant to be public, so security depends on the database rules in section 4.
+- **Supabase URL and publishable key:** passed with `flutter run --dart-define-from-file=env.json`.
+  - `env.json` is git-ignored.
+  - `env.example.json` is committed. It holds the project URL and an empty `SUPABASE_PUBLISHABLE_KEY`.
+  - `core/config/env.dart` reads both values, and `main.dart` connects with `Supabase.initialize(url:, publishableKey:)`. `anonKey` is deprecated in `supabase_flutter` 2.18.
+  - If `env.json` is missing, the app shows a setup message instead of crashing.
+  - The publishable key is meant to be public, so security depends on the database rules in section 4.
 - **Google Maps key (`MAPS_API_KEY`):**
   1. Each developer adds this line to their own `android/local.properties`. That file is already git-ignored, and Flutter creates it on the first build.
      ```
@@ -441,7 +455,7 @@ The app splits into six areas that can be worked on in parallel. Who takes which
 | A | Auth, app shell, theme (light/dark), responsive layout, router, settings | `features/auth`, `features/settings`, `core/router`, `core/theme`, `core/widgets` |
 | B | Projects, team management, progress tracking | `features/projects` |
 | C | Tasks, assignment, deadlines, reopening | `features/tasks` |
-| D | Proof of work, camera, GPS, Google Maps, proof review, photo cleanup Edge Function | `features/proof_of_work`, `LocationService`, `StorageService`, `supabase/functions/cleanup-proof-images` |
+| D | Proof of work, camera, GPS, Google Maps, proof review (the photo cleanup Edge Function is postponed) | `features/proof_of_work`, `LocationService`, `StorageService` |
 | E | Group chat (Supabase Realtime) | `features/chat` |
 | F | Deadline notifications; AI assistant once the requirement is resolved | `features/notifications`, `features/ai_assistant`, `NotificationService`, `PreferencesService` |
 
@@ -452,13 +466,21 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
    - packages (done)
    - Android setup (done)
    - folder structure with placeholder files (done)
-   - `env.example.json`
+   - `env.example.json` and the Supabase connection (done)
    - everything in `core/` (models, services as stubs, theme, router)
    - placeholder screens for every route
-   - the Supabase CLI setup (done), plus the 5 migrations and database tests from DATABASE_DESIGN.md (all 5 done locally, plus `seed.sql` and the cleanup Edge Function)
+   - the database: migrations 1–6 and their tests (done and deployed to the cloud project)
 2. **After that:** everyone works in parallel on their own feature branch and opens a pull request for review.
 
 ## 10. Change history
+
+### Draft v5
+
+1. **Goal:** a simple, working university MVP.
+2. **Development:** everyone uses the shared cloud project; only the database owner needs the Supabase CLI and Docker.
+3. **Setup:** `env.example.json` added. The app connects to Supabase using a publishable key, and shows a setup message if `env.json` is missing.
+4. **Photo cleanup** is paused (migration 6), and its Edge Function is postponed.
+5. **Database owner** decided (open decision 4).
 
 ### Draft v4
 
@@ -509,6 +531,6 @@ These follow the approved decisions in DATABASE_REVIEW.md.
 | 1 | **AI integration** (section 6). **Blocks finalising the architecture.** | Placeholder screen only |
 | 2 | **Can a leader approve their own proof?** | Allowed |
 | 3 | **Who owns which work area** | Postponed |
-| 4 | **Who owns the real Supabase project and runs `supabase db push`** | Not decided |
+| 4 | ~~Who owns the real Supabase project and runs `supabase db push`~~ | **Decided:** Ahmed, the database owner |
 | 5 | **Email enumeration:** any logged-in user can learn whether an email has an account, via `add_member_by_email` in their own project | Accepted for now, not rate-limited |
 | 6 | **Proofs of deleted accounts** are deleted with the account | Deleted (admin-only action) |

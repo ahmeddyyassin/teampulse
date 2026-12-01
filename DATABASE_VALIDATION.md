@@ -1,6 +1,6 @@
 # TeamPulse database validation
 
-Status: **migrations 1–5 are deployed to the TeamPulse cloud project (30 November 2026). Migration 6, which pauses automatic photo cleanup for the MVP, is tested locally (section 8).**
+Status: **migrations 1–6 are deployed to the TeamPulse cloud project (30 November 2026). Migration 6 pauses automatic photo cleanup for the MVP (section 8). The app connects to the cloud project from the Android emulator (section 9, 1 December 2026).**
 
 - Date: 29 November 2026
 - Branch: `database-migrations`
@@ -78,6 +78,11 @@ Manual test 24 in detail:
 
 ## 6. Requirements before cloud deployment
 
+**Status (30 November 2026):**
+- Steps 1–5 are done. Migrations 1–6 are deployed, and the secrets are set and checked by digest.
+- Steps 6 and 8 are postponed, because photo cleanup is deferred for the MVP (section 8).
+- Step 7 is still pending.
+
 Do these in this order:
 
 1. **Team approval.** Review and merge through a pull request into `main`. The migrations, `config.jsonc` and `.gitignore` are shared files.
@@ -128,7 +133,18 @@ TeamPulse is a university MVP, so automatic photo cleanup is postponed. The clea
 - **Cloud secrets already set:** the Vault values `project_url` and `cleanup_secret`, and the Edge Function secret `CLEANUP_SECRET`. They match each other (checked by digest only) and are unused while the job is paused.
 - **To turn cleanup back on:** deploy the Edge Function, add a migration that sets `active := true`, then run manual test 24 on the cloud project.
 
-## 9. Open decisions
+## 9. App configuration and emulator test (1 December 2026)
+
+| Check | Result |
+|---|---|
+| Cloud migrations (`supabase migration list --remote`) | Migrations 1–6 match local and cloud |
+| Cleanup job on the cloud | `cleanup-proof-images` is paused (`active = false`) |
+| `env.json` | Valid. It holds the project URL and the **publishable** key (not a secret key). It is git-ignored and was checked without showing the key. |
+| Cloud accepts the publishable key | HTTP 200 from the Auth settings endpoint |
+| `flutter analyze` / `flutter test` | No issues / 2 of 2 passed |
+| Android emulator (API 37) | `flutter run --dart-define-from-file=env.json` started the app, connected to Supabase and showed "Welcome to TeamPulse" |
+
+## 10. Open decisions
 
 These don't block deployment:
 
