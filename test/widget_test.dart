@@ -1,16 +1,67 @@
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:teampulse_1/app.dart';
+import 'package:teampulse_1/core/services/notification_service.dart';
+import 'package:teampulse_1/core/services/preferences_service.dart';
+import 'package:teampulse_1/core/services/storage_service.dart';
+import 'package:teampulse_1/core/theme/theme_controller.dart';
+
+import 'helpers/fake_auth.dart';
+
+/// Starts the whole app with a fake login (see helpers/fake_auth.dart).
+Future<FakeAuth> _startApp(
+  WidgetTester tester, {
+  Map<String, Object> savedSettings = const {},
+}) async {
+  SharedPreferences.setMockInitialValues(savedSettings);
+  final auth = FakeAuth();
+  await tester.pumpWidget(
+    TeamPulseApp(
+      supabase: auth,
+      preferences: await PreferencesService.load(),
+      notifications: NotificationService(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return auth;
+}
 
 void main() {
-  testWidgets('TeamPulseApp shows the welcome message', (
-    WidgetTester tester,
-  ) async {
-    // Build the app and trigger a frame.
-    await tester.pumpWidget(const TeamPulseApp());
+  testWidgets('starts on the login screen when logged out', (tester) async {
+    await _startApp(tester);
+    expect(find.text('Log in (coming soon)'), findsOneWidget);
+  });
 
-    // Verify that the welcome text is displayed.
-    expect(find.text('Welcome to TeamPulse'), findsOneWidget);
+  testWidgets('shows the Projects tab after logging in', (tester) async {
+    final auth = await _startApp(tester);
+    auth.logIn();
+    await tester.pumpAndSettle();
+    expect(find.text('Projects (coming soon)'), findsOneWidget);
+  });
+
+  testWidgets('screens can read the shared services', (tester) async {
+    final auth = await _startApp(tester);
+    auth.logIn();
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.text('Projects (coming soon)'));
+    expect(context.read<StorageService>(), isNotNull);
+    expect(context.read<NotificationService>(), isNotNull);
+    expect(context.read<ThemeController>().themeMode, ThemeMode.system);
+  });
+
+  testWidgets('uses the saved dark mode, and switches theme live',
+      (tester) async {
+    await _startApp(tester, savedSettings: {'theme_mode': 'dark'});
+    final context = tester.element(find.text('Log in (coming soon)'));
+    expect(Theme.of(context).brightness, Brightness.dark);
+
+    await context.read<ThemeController>().setThemeMode(ThemeMode.light);
+    await tester.pumpAndSettle();
+    final updated = tester.element(find.text('Log in (coming soon)'));
+    expect(Theme.of(updated).brightness, Brightness.light);
   });
 
   testWidgets('MissingConfigApp explains how to add env.json', (

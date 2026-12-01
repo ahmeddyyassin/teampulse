@@ -1,36 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 import 'package:teampulse_1/core/router/app_router.dart';
 import 'package:teampulse_1/core/router/app_routes.dart';
-import 'package:teampulse_1/core/services/supabase_service.dart';
 import 'package:teampulse_1/core/widgets/responsive_scaffold.dart';
 
-/// A fake login state, only for these tests. It has no Supabase client and
-/// no credentials: the test simply switches [isLoggedIn] on and off.
-class FakeAuth extends ChangeNotifier implements SupabaseService {
-  bool _loggedIn = false;
-
-  @override
-  bool get isLoggedIn => _loggedIn;
-
-  @override
-  String? get currentUserId => _loggedIn ? 'test-user' : null;
-
-  @override
-  SupabaseClient get client => throw UnsupportedError('No client in tests');
-
-  void logIn() {
-    _loggedIn = true;
-    notifyListeners();
-  }
-
-  void logOut() {
-    _loggedIn = false;
-    notifyListeners();
-  }
-}
+import '../../helpers/fake_auth.dart';
 
 void main() {
   group('login guard (AppRouter.redirect)', () {

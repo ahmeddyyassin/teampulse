@@ -3,10 +3,17 @@
 Status: **draft v6. Goal: a simple, working university MVP that covers every assessment requirement, not a production-grade app.** The AI feature is decided (the AI Task Distributor, section 6) but not built yet; its AI provider is still to choose.
 
 What exists so far:
-- Packages, Android setup and the folder structure (placeholder files) are done.
-- The app starts and connects to Supabase using `env.json` (README.md, "First-time setup").
-- The database is finished and deployed to the TeamPulse cloud project (migrations 1–6). Automatic photo cleanup is paused for the MVP.
-- The app's features aren't built yet.
+- **The database** is finished and deployed to the TeamPulse cloud project (migrations 1–6). Automatic photo cleanup is paused for the MVP.
+- **The shared foundation** (`lib/core/`, `app.dart`, `main.dart`) is finished and tested:
+  - models for every table;
+  - services (some are safe stubs for areas D and F);
+  - light and dark theme;
+  - shared widgets;
+  - the router with the login guard;
+  - a placeholder screen for every route.
+- **The app runs on the emulator:** it connects to Supabase using `env.json`, opens on the Log in screen, and follows the phone's light or dark mode.
+- **Not built yet:** every feature screen (work areas A–F, section 9), including the **mandatory AI Task Distributor** (section 6).
+- **Before feature work starts:** the pending setup steps S5, S7 and S8 (section 11).
 
 The database is designed in **DATABASE_DESIGN.md**, which is the reference for everything about the database; sections 3 and 4 here only summarise it.
 
@@ -312,7 +319,18 @@ context.push(AppRoutes.taskDetail(task.id)); // open a screen on top (back butto
 
 ## 6. Services and state
 
-**State management: Provider with `ChangeNotifier`.** Shared things (`ThemeController`, the services) are provided once in `app.dart` with `MultiProvider`. Each screen creates its own controller with `ChangeNotifierProvider`. Every controller has the same shape:
+**State management: Provider with `ChangeNotifier`.** `main.dart` creates the services, and `app.dart` shares them once with `MultiProvider`. Any screen can use them:
+
+```dart
+final supabase = context.read<SupabaseService>().client; // database, auth, realtime
+final userId = context.read<SupabaseService>().currentUserId;
+context.read<StorageService>();       // proof photos
+context.read<LocationService>();      // GPS
+context.read<NotificationService>();  // deadline reminders
+context.read<ThemeController>();      // light/dark mode
+```
+
+Each screen creates its own controller with `ChangeNotifierProvider`. Every controller has the same shape:
 
 ```dart
 class TaskListController extends ChangeNotifier {
@@ -500,10 +518,11 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
    - Android setup (done)
    - folder structure with placeholder files (done)
    - `env.example.json` and the Supabase connection (done)
-   - everything in `core/` (models, services as stubs, theme, router)
-   - placeholder screens for every route
+   - everything in `core/`: models, services (safe stubs where an area builds them), theme, widgets, router (done)
+   - placeholder screens for every route, connected in `app.dart` and `main.dart` (done)
    - the database: migrations 1–6 and their tests (done and deployed to the cloud project)
-2. **After that:** everyone works in parallel on their own feature branch and opens a pull request for review.
+2. **Before feature work:** finish the pending setup steps S5, S7 and S8 (section 11).
+3. **After that:** everyone works in parallel on their own feature branch and opens a pull request for review. Work area F starts the **AI Task Distributor** early, because it's mandatory (15 marks) and its AI provider still has to be chosen.
 
 ## 10. Change history
 
@@ -513,7 +532,7 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
 2. **Navigation:** the `/assistant` tab is replaced by `/projects/:id/ai-distributor` (leaders), so there are three tabs.
 3. **Work area F** now owns the AI Task Distributor and deadline notifications.
 4. **Reminders** are fixed at 24 h and 1 h; changing them is postponed.
-5. **Foundation progress:** models, utilities, services (with safe stubs), the theme, the shared widgets and the router (login guard, three tabs, every route with a placeholder screen) are built. The `ai_assistant` folder is renamed `ai_distributor`, `/projects/new` is added, and the notification settings controller is removed (the screen only shows the fixed times).
+5. **Foundation finished:** models, utilities, services (with safe stubs), the theme, the shared widgets and the router (login guard, three tabs, every route with a placeholder screen) are built and connected in `app.dart` and `main.dart`. Tests use a fake login state that exists only in `test/helpers/fake_auth.dart`. The `ai_assistant` folder is renamed `ai_distributor`, `/projects/new` is added, and the notification settings controller is removed (the screen only shows the fixed times).
 6. **Simplicity:** TeamPulse is a first-year project by six beginner students. Shared code stays small and plain: simple widgets, no extra abstractions.
 
 ### Draft v5
