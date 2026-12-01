@@ -1,12 +1,19 @@
 # TeamPulse architecture
 
-Status: **draft v5. Goal: a simple, working university MVP that covers every assessment requirement, not a production-grade app.** The AI integration is still pending (section 6).
+Status: **draft v6. Goal: a simple, working university MVP that covers every assessment requirement, not a production-grade app.** The AI feature is decided (the AI Task Distributor, section 6) but not built yet; its AI provider is still to choose.
 
 What exists so far:
-- Packages, Android setup and the folder structure (placeholder files) are done.
-- The app starts and connects to Supabase using `env.json` (README.md, "First-time setup").
-- The database is finished and deployed to the TeamPulse cloud project (migrations 1–6). Automatic photo cleanup is paused for the MVP.
-- The app's features aren't built yet.
+- **The database** is finished and deployed to the TeamPulse cloud project (migrations 1–6). Automatic photo cleanup is paused for the MVP.
+- **The shared foundation** (`lib/core/`, `app.dart`, `main.dart`) is finished and tested:
+  - models for every table;
+  - services (some are safe stubs for areas D and F);
+  - light and dark theme;
+  - shared widgets;
+  - the router with the login guard;
+  - a placeholder screen for every route.
+- **The app runs on the emulator:** it connects to Supabase using `env.json`, opens on the Log in screen, and follows the phone's light or dark mode.
+- **Not built yet:** every feature screen (work areas A–F, section 9), including the **mandatory AI Task Distributor** (section 6).
+- **Before feature work starts:** the pending setup steps S5, S7 and S8 (section 11).
 
 The database is designed in **DATABASE_DESIGN.md**, which is the reference for everything about the database; sections 3 and 4 here only summarise it.
 
@@ -28,7 +35,7 @@ The database is designed in **DATABASE_DESIGN.md**, which is the reference for e
 | Leaders approving their own proof | **Postponed.** Temporary behaviour: allowed. |
 | Android build | **compileSdk 37**; minSdk and targetSdk stay at Flutter's defaults |
 | Package name | Keep **`teampulse_1`** (imports stay `package:teampulse_1/...`) |
-| AI integration | **Pending requirement, blocks finalising the architecture** (section 6). The AI assistant keeps its folder and route, but nothing is built yet. Database migrations go ahead without it; AI tables come later in a new migration. |
+| AI feature | **AI Task Distributor** (mandatory, 15 marks; section 6). It suggests assignments from members' workload and tasks' priorities and deadlines; **the leader approves before anything is assigned**. Not built yet; the AI provider is still to decide. No database changes needed. |
 | Profile visibility | Users only see the profiles of **people who share a project** with them |
 | Task distribution | **Postponed.** Section 9 lists the six work areas; who takes which area is decided later. |
 
@@ -60,7 +67,7 @@ lib/
 │   │   ├── profile.dart
 │   │   ├── project.dart
 │   │   ├── project_member.dart   # includes MemberRole enum (leader / member)
-│   │   ├── project_progress.dart # the project_progress view (planned, not created yet)
+│   │   ├── project_progress.dart # the project_progress view (read-only)
 │   │   ├── task.dart             # includes TaskStatus enum
 │   │   ├── proof_of_work.dart    # includes ProofStatus enum
 │   │   └── message.dart
@@ -71,18 +78,19 @@ lib/
 │   │   ├── storage_service.dart       # uploads images, creates signed URLs
 │   │   └── preferences_service.dart   # shared_preferences keys (theme, reminder times)
 │   ├── utils/
-│   │   ├── date_formatter.dart
-│   │   └── validators.dart
+│   │   ├── date_formatter.dart   # "3 Dec 2026, 14:00", "Due in 2 days", in local time
+│   │   ├── validators.dart       # form checks with the database's length limits
+│   │   └── text_helpers.dart     # emptyToNull, displayName ("Former member" / "Deleted user")
 │   └── widgets/                  # shared UI components
-│       ├── app_button.dart
-│       ├── app_text_field.dart
-│       ├── loading_view.dart
-│       ├── error_view.dart
-│       ├── empty_view.dart
-│       ├── user_avatar.dart
+│       ├── app_button.dart       # full-width form button; spinner + disabled while loading
+│       ├── app_text_field.dart   # labelled TextFormField with a validator
+│       ├── loading_view.dart     # centred spinner
+│       ├── error_view.dart       # message + optional "Try again"
+│       ├── empty_view.dart       # "No tasks yet" style message
+│       ├── user_avatar.dart      # initials in a circle (no pictures in v1)
 │       ├── status_chip.dart      # To do / In progress / Submitted / Done
-│       ├── deadline_badge.dart   # "Due in 2 days" / "Overdue"
-│       └── responsive_scaffold.dart  # bottom bar on phones, side rail on tablets
+│       ├── deadline_badge.dart   # "Due in 2 days" / "Overdue" (red); nothing when done
+│       └── responsive_scaffold.dart  # 3 tabs: bottom bar on phones, side rail from 600 px
 │
 └── features/
     ├── auth/
@@ -113,10 +121,9 @@ lib/
     │   ├── screens/chat_screen.dart
     │   └── widgets/  message_bubble.dart, message_input.dart
     ├── notifications/
-    │   ├── state/notification_settings_controller.dart
-    │   └── screens/notification_settings_screen.dart
-    ├── ai_assistant/             # placeholder screen only until the AI requirement is resolved
-    │   └── screens/ai_assistant_screen.dart
+    │   └── screens/notification_settings_screen.dart  # shows the fixed reminder times
+    ├── ai_distributor/           # AI Task Distributor (section 6); placeholder screen only for now
+    │   └── screens/ai_distributor_screen.dart
     └── settings/
         └── screens/settings_screen.dart  # profile, theme toggle, logout
 ```
@@ -147,8 +154,13 @@ Full details (column types, keys, constraints, indexes and SQL) are in **DATABAS
 **Model rules:**
 - Each model in `core/models/` matches one table or view.
 - `fromJson` reads every column.
-- To write, a model has `toInsertJson()` and/or `toUpdateJson()`, which contain **only the columns the app may write** (DATABASE_DESIGN.md section 12). There's no "send everything" `toJson()`. The database refuses `id`, `status`, `owner_id`, `created_by`, `sender_id` and `created_at` with "permission denied".
-- `ProjectProgress` (for the `project_progress` view) is read-only, so it only has `fromJson`.
+- To write, a model has static `insertJson(...)` and/or `updateJson(...)` methods, which return **only the columns the app may write** (DATABASE_DESIGN.md section 12), for example `supabase.from('tasks').insert(Task.insertJson(...))`. There's no "send everything" `toJson()`. The database refuses `id`, `status`, `owner_id`, `created_by`, `sender_id` and `created_at` with "permission denied".
+  - `Profile.updateJson`, `Project.insertJson` / `updateJson`, `Task.insertJson` / `updateJson`, `Message.insertJson`.
+  - Text is trimmed, an empty optional text is sent as null, and deadlines are sent in UTC.
+- Read-only models only have `fromJson`: `ProjectProgress` (a view), `ProofOfWork` (written only by the proof functions) and `ProjectMember` (written only by `add_member_by_email` and `set_member_role`; removing a member is a delete).
+- `ProjectMember.profile` is filled when the query embeds it: `.select('*, profiles(*)')`.
+- Each enum has `dbValue` (the database text, such as `in_progress`), `label` (the text shown in the app, such as "In progress") and `fromDb(...)`. They live in the model file of their table: `TaskStatus` and `TaskPriority` in `task.dart`, `ProofStatus` in `proof_of_work.dart`, `MemberRole` in `project_member.dart`.
+- The models were checked against the deployed cloud database (columns, enums, length limits and write permissions) on 1 December 2026.
 - Fields that can be null in the database are nullable in Dart. For example: `Task.assigneeId`, `Message.senderId` and `ProofOfWork.reviewedBy`.
 
 | Table / view | Main columns | Used by |
@@ -271,35 +283,54 @@ The exact rules, SQL and tests are in DATABASE_DESIGN.md sections 8–14 and 17.
 
 ## 5. Navigation
 
-We use **go_router**, with route names kept in `core/router/app_routes.dart`. Features open each other by route name, for example `context.push(AppRoutes.taskDetail(id))`, so nobody imports another person's screen.
+We use **go_router**. Every address is in `core/router/app_routes.dart`, and `core/router/app_router.dart` connects each one to its screen. Features open each other through `AppRoutes`, so nobody types a path or imports another person's screen:
+
+```dart
+context.go(AppRoutes.myTasks);              // switch tab
+context.push(AppRoutes.taskDetail(task.id)); // open a screen on top (back button returns)
+```
 
 ```
-/login, /register                    (signed out only)
-── shell with nav bar ─────────────
-/projects                            project list
+/login, /register                    (logged out only)
+── inside the tab frame (ResponsiveScaffold) ──
+/projects                            Projects tab: project list
+/projects/new                        create project
 /projects/:id                        project detail + progress
 /projects/:id/members                team management
 /projects/:id/chat                   group chat
 /projects/:id/tasks/new              create/assign task (leaders)
 /projects/:id/proofs/review          proofs waiting for review (leaders)
 /projects/:id/proof-map              map of proofs
-/tasks                               "My tasks" (sorted by deadline)
+/projects/:id/ai-distributor         AI Task Distributor: review suggested assignments (leaders)
+/tasks                               My Tasks tab (sorted by deadline)
 /tasks/:id                           task detail
 /tasks/:id/edit                      edit task (leaders)
 /tasks/:id/proof                     submit proof (camera + GPS)
-/assistant                           AI assistant (placeholder until the AI requirement is resolved)
-/settings                            profile, theme
-/settings/notifications              reminder settings
+/settings                            Settings tab: profile, theme, log out
+/settings/notifications              shows the fixed reminder times
 ```
 
-- **Login guard:** the router listens to the Supabase auth state from `SupabaseService` (in `core/`). If the user isn't logged in, it sends them to `/login`. It doesn't use `AuthController`, because `core/` must never import a feature.
+- Every placeholder screen already receives the id from its address, for example `TaskDetailScreen(taskId: ...)`. `TaskFormScreen` handles both "new task" (`projectId`) and "edit task" (`taskId`).
+- **Login guard:** the router listens to `SupabaseService` (in `core/`). Logged-out users can only see `/login` and `/register`; logged-in users are sent from those to `/projects`. The rule is the small function `AppRouter.redirect`, which tests check with a **fake login state** (in `test/` only). The app itself has no way to skip logging in.
+- **The one exception to "core never imports a feature":** `app_router.dart` imports the feature **screens**, because it has to connect them to their addresses. It never imports a feature's state or data.
 - **Registration:** email confirmation is disabled, so after a successful `/register` the user is already logged in, and the router sends them straight to `/projects`.
 - **Leader-only screens:** each screen checks the user's role and shows a "no access" message to members. The database blocks the action anyway.
-- **Responsive layout:** `ResponsiveScaffold` shows a bottom navigation bar on phones and a side rail on wide screens. Its tabs are Projects, My Tasks, Assistant and Settings.
+- **Responsive layout:** `ResponsiveScaffold` shows a bottom navigation bar on phones and a side rail on wide screens. Its tabs are Projects, My Tasks and Settings. (The AI Task Distributor works on one project, so it opens from the project screen instead of a tab.)
 
 ## 6. Services and state
 
-**State management: Provider with `ChangeNotifier`.** Shared things (`ThemeController`, the services) are provided once in `app.dart` with `MultiProvider`. Each screen creates its own controller with `ChangeNotifierProvider`. Every controller has the same shape:
+**State management: Provider with `ChangeNotifier`.** `main.dart` creates the services, and `app.dart` shares them once with `MultiProvider`. Any screen can use them:
+
+```dart
+final supabase = context.read<SupabaseService>().client; // database, auth, realtime
+final userId = context.read<SupabaseService>().currentUserId;
+context.read<StorageService>();       // proof photos
+context.read<LocationService>();      // GPS
+context.read<NotificationService>();  // deadline reminders
+context.read<ThemeController>();      // light/dark mode
+```
+
+Each screen creates its own controller with `ChangeNotifierProvider`. Every controller has the same shape:
 
 ```dart
 class TaskListController extends ChangeNotifier {
@@ -310,13 +341,15 @@ class TaskListController extends ChangeNotifier {
 }
 ```
 
-| Service (in `core/services/`) | What it does | Why it's shared |
-|---|---|---|
-| `SupabaseService` | One Supabase client, plus the current user and auth state stream | Everyone talks to the database; the router needs the login state |
-| `NotificationService` | `init()`, `scheduleDeadlineReminders(task)`, `cancelReminders(taskId)`, `rescheduleAll(tasks)` | Tasks calls it; the notifications feature changes its settings |
-| `LocationService` | Asks for GPS permission and returns the current position | Proof of work |
-| `StorageService` | `uploadProofImage(...)` builds the correct path, uploads with `upsert: false`, and returns the path; `signedUrl(path)` returns a temporary link. It never deletes files (only the cleanup job does, and it's paused for the MVP). | Proof of work, and profile avatars later |
-| `PreferencesService` | Reads and writes saved settings (theme mode, reminder times) | Theme, notifications and settings all use it |
+| Service (in `core/services/`) | What it does | Why it's shared | Status |
+|---|---|---|---|
+| `SupabaseService` | The one Supabase `client`, plus `isLoggedIn` and `currentUserId`. It's a `ChangeNotifier` that notifies on every login and logout. | Everyone talks to the database; the router needs the login state | **Built** |
+| `PreferencesService` | Saves the light/dark mode choice. `load()` never throws; if the phone's storage can't be opened, the choice just isn't remembered. | Theme and settings | **Built** (theme only) |
+| `NotificationService` | `init()`, `scheduleDeadlineReminders(task)`, `cancelReminders(taskId)`, `rescheduleAll(tasks)`. Fixed reminders: `reminderOffsets` = 24 h and 1 h. | Tasks calls it | **Safe stub:** every method does nothing. Area F builds it. |
+| `LocationService` | `currentPosition()`: asks for GPS permission and returns the position, or null when it isn't available | Proof of work | **Safe stub:** returns null. Area D builds it. |
+| `StorageService` | `proofImagePath(...)` builds the required path (built). `uploadProofImage(...)` uploads with `upsert: false` and returns the path; `signedUrl(path)` returns a one-hour link. It never deletes files. | Proof of work, and profile avatars later | **Partly built:** the path is done. Upload and `signedUrl` fail with an `UnimplementedError` until area D builds them. |
+
+**Stubs are safe:** nothing that runs at startup can fail. The notification stubs do nothing, and the location stub returns "no position". The two storage methods fail with a clear error, which the calling screen shows, instead of pretending a photo was uploaded.
 
 ### Deadline reminders (local notifications)
 
@@ -324,24 +357,41 @@ class TaskListController extends ChangeNotifier {
 2. Reminders are only scheduled for tasks **assigned to the current user** that aren't `done`. Every task has a deadline, so every such task gets reminders.
 3. When "My tasks" loads, the tasks feature calls `rescheduleAll(myTasks)`. This cancels the old reminders and schedules fresh ones, so reassigned, deleted or changed tasks are handled.
 4. When the user creates, edits or completes a task on their own phone, the tasks feature calls `scheduleDeadlineReminders(task)` or `cancelReminders(taskId)` straight away.
-5. The default reminders are **24 hours and 1 hour before `due_date`**, and the user can change them in `/settings/notifications`. A reminder time that's already past is skipped.
+5. Reminders are **fixed at 24 hours and 1 hour before `due_date`** (`NotificationService.reminderOffsets`). A reminder time that's already past is skipped. **Changing the reminder times is postponed for the MVP:** `/settings/notifications` only shows the fixed times.
    - Reminders use **inexact alarms**: schedule with `AndroidScheduleMode.inexactAllowWhileIdle`. Android may deliver them a few minutes late to save battery, which is fine for deadline reminders. This way the app doesn't need the `SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM` permissions, which need an extra user prompt and face Google Play restrictions. Don't use the exact schedule modes without team approval.
 6. Notification ids must be whole numbers, but task ids are uuids. `NotificationService` turns each task id plus reminder slot into a stable number, and it's the only place that does this.
 7. **Limitation (accepted):** the phone only learns about changes when the app is opened. If a leader assigns or moves a task while your app is closed, your reminders update the next time you open TeamPulse.
 
-### AI integration: pending requirement
+### AI Task Distributor (decided 1 December 2026, not built yet)
 
-The AI task assistant is a **confirmed feature** (CLAUDE.md), but it is **not designed yet**. **This architecture can't be finalised until it is.** Until then, only the placeholder screen and the `/assistant` route exist, and no AI packages, Edge Functions or tables are added.
+The AI feature is **mandatory**: it's worth **15 marks** in the university assessment, so it must be built before submission.
 
-Fixed so far:
-- The app never holds an AI key. It calls a Supabase Edge Function, which keeps the key in Edge Function secrets.
+**Decision:** the AI feature is an **AI Task Distributor**. It suggests who should do each unassigned task in a project. **The project leader reviews every suggestion, and nothing is assigned until the leader approves it.**
 
-Still to decide:
-1. **Provider** and model.
-2. **Features:** what the assistant does, for example prioritising "my tasks", splitting a task into steps, or summarising project progress.
-3. **Data and privacy:** which task, project or chat data may be sent to an outside AI provider, and whether users must agree to it.
-4. **Cost control:** limits per user or per project. This may need a database table to count requests (DATABASE_DESIGN.md section 18).
-5. **Ownership:** which work area builds it (currently listed under area F).
+**What the AI considers:**
+- each member's **current workload**: their unfinished tasks, with priority and deadline;
+- each unassigned task's **priority** and **deadline**.
+
+**How it works (planned):**
+1. A leader opens **"Suggest assignments"** from the project screen: `/projects/:id/ai-distributor` (leaders only).
+2. The app calls a Supabase Edge Function, `ai-task-distributor`, with the project id. The call carries the leader's login, so the function reads data **with the leader's own permissions** (Row Level Security). It also checks that the caller is a leader of that project.
+3. The function collects the project's unassigned `todo` tasks and each member's unfinished tasks, then sends the AI only what it needs: task titles, priorities, deadlines and workload counts. **Members are sent as "Member 1", "Member 2", …**, never with names, emails or chat messages. The function maps the labels back to user ids.
+4. The AI returns one suggestion per task: a member and a short reason. The function **checks every suggestion**: the task must still be unassigned and in this project, and the person must be a member. It drops any that fail.
+5. The app shows the suggestions. For each one, the leader can **accept**, **change the member**, or **skip**.
+6. When the leader confirms, the app assigns the accepted tasks with a **normal task update** (`assignee_id`), exactly like assigning by hand. The database rules still apply: only leaders can assign, and only to project members. **The AI never writes to the database.**
+7. If the AI is unavailable or gives no usable suggestions, the screen says so, and the leader assigns tasks by hand as usual.
+
+**Fixed rules:**
+- The app never holds an AI key. It lives only in Edge Function secrets.
+- **No database changes are needed** for the MVP: the function reads existing tables, and assignments use the existing permissions.
+- Cost control for the MVP: only leaders can call it, one request per button press, for one project.
+- The Edge Function is written by work area F. Only the database owner deploys it, after team review, as with every deployment.
+
+**Still to decide** (needed before building it):
+1. **AI provider and model**, and who holds the API key.
+2. Whether a simple **daily limit** per project is needed (it would need a migration).
+
+**Not built yet:** only the placeholder screen exists. There are no AI packages, Edge Function or keys.
 
 ## 7. Dependencies between features
 
@@ -352,7 +402,7 @@ Still to decide:
                 └───────────────▲────────────────┘
                                 │ every feature depends on core only
  ┌──────┬──────────┬───────┬────┴─────┬──────┬───────────────┬──────────┐
- auth  projects   tasks  proof_of_work chat notifications  ai_assistant settings
+ auth  projects   tasks  proof_of_work chat notifications ai_distributor settings
 ```
 
 Runtime links (they go through core, never through direct imports):
@@ -361,12 +411,13 @@ Runtime links (they go through core, never through direct imports):
 - tasks → calls `start_task` and `reopen_task`
 - proof_of_work → `LocationService`, `StorageService`; calls `submit_proof`, `withdraw_proof` and `review_proof`; it opens from task detail by route
 - projects → reads the `project_progress` view; calls `add_member_by_email` and `set_member_role`; opens tasks, chat and proof review by route
-- notifications → `PreferencesService` (reminder times) and `NotificationService`
+- notifications → `NotificationService` (reminder times are fixed for the MVP)
+- ai_distributor → calls the `ai-task-distributor` Edge Function; reads `project_members`; writes only `tasks.assignee_id`, for suggestions the leader approved; opened from project detail by route
 - settings → `ThemeController`, and opens notification settings by route
 - router → `SupabaseService` auth state
 
 **Rules:**
-1. A feature may import `core/` and its own folder, and nothing else. `core/` never imports a feature.
+1. A feature may import `core/` and its own folder, and nothing else. `core/` never imports a feature, except `core/router/app_router.dart`, which imports feature screens to connect them to their addresses (section 5).
 2. A feature's repository may **read** any table it's allowed to see, but it only **writes** to the tables (or calls the RPC functions) that belong to its own feature.
 3. If two features need the same code, it moves into `core/` (with approval).
 4. Models only change when the database changes, and both changes are agreed together, through a new approved migration.
@@ -457,7 +508,7 @@ The app splits into six areas that can be worked on in parallel. Who takes which
 | C | Tasks, assignment, deadlines, reopening | `features/tasks` |
 | D | Proof of work, camera, GPS, Google Maps, proof review (the photo cleanup Edge Function is postponed) | `features/proof_of_work`, `LocationService`, `StorageService` |
 | E | Group chat (Supabase Realtime) | `features/chat` |
-| F | Deadline notifications; AI assistant once the requirement is resolved | `features/notifications`, `features/ai_assistant`, `NotificationService`, `PreferencesService` |
+| F | **AI Task Distributor** (the screen and the `ai-task-distributor` Edge Function; 15 marks) and deadline notifications | `features/ai_distributor`, `features/notifications`, `NotificationService`, `supabase/functions/ai-task-distributor` (deployed by the database owner) |
 
 The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's changed only through approved migrations, never by one work area alone.
 
@@ -467,12 +518,22 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
    - Android setup (done)
    - folder structure with placeholder files (done)
    - `env.example.json` and the Supabase connection (done)
-   - everything in `core/` (models, services as stubs, theme, router)
-   - placeholder screens for every route
+   - everything in `core/`: models, services (safe stubs where an area builds them), theme, widgets, router (done)
+   - placeholder screens for every route, connected in `app.dart` and `main.dart` (done)
    - the database: migrations 1–6 and their tests (done and deployed to the cloud project)
-2. **After that:** everyone works in parallel on their own feature branch and opens a pull request for review.
+2. **Before feature work:** finish the pending setup steps S5, S7 and S8 (section 11).
+3. **After that:** everyone works in parallel on their own feature branch and opens a pull request for review. Work area F starts the **AI Task Distributor** early, because it's mandatory (15 marks) and its AI provider still has to be chosen.
 
 ## 10. Change history
+
+### Draft v6
+
+1. **AI feature decided:** the AI Task Distributor, which suggests assignments for the leader to approve (section 6). It's mandatory (15 marks) and not built yet.
+2. **Navigation:** the `/assistant` tab is replaced by `/projects/:id/ai-distributor` (leaders), so there are three tabs.
+3. **Work area F** now owns the AI Task Distributor and deadline notifications.
+4. **Reminders** are fixed at 24 h and 1 h; changing them is postponed.
+5. **Foundation finished:** models, utilities, services (with safe stubs), the theme, the shared widgets and the router (login guard, three tabs, every route with a placeholder screen) are built and connected in `app.dart` and `main.dart`. Tests use a fake login state that exists only in `test/helpers/fake_auth.dart`. The `ai_assistant` folder is renamed `ai_distributor`, `/projects/new` is added, and the notification settings controller is removed (the screen only shows the fixed times).
+6. **Simplicity:** TeamPulse is a first-year project by six beginner students. Shared code stays small and plain: simple widgets, no extra abstractions.
 
 ### Draft v5
 
@@ -528,9 +589,17 @@ These follow the approved decisions in DATABASE_REVIEW.md.
 
 | # | Decision | Current temporary behaviour |
 |---|---|---|
-| 1 | **AI integration** (section 6). **Blocks finalising the architecture.** | Placeholder screen only |
+| 1 | **AI Task Distributor:** the AI provider and model, and whether a daily limit is needed (section 6). The feature itself is decided. | Placeholder screen only |
 | 2 | **Can a leader approve their own proof?** | Allowed |
-| 3 | **Who owns which work area** | Postponed |
+| 3 | **Who owns which work area** (setup step S8) | **Pending.** Must be decided before feature work starts. |
 | 4 | ~~Who owns the real Supabase project and runs `supabase db push`~~ | **Decided:** Ahmed, the database owner |
 | 5 | **Email enumeration:** any logged-in user can learn whether an email has an account, via `add_member_by_email` in their own project | Accepted for now, not rate-limited |
 | 6 | **Proofs of deleted accounts** are deleted with the account | Deleted (admin-only action) |
+
+### Pending setup steps
+
+| Step | What | Why it matters | Status |
+|---|---|---|---|
+| S5 | Turn off **"Confirm email"** in the Supabase dashboard (Authentication → Sign In / Providers → Email) | Without it, users aren't logged in straight after registering | **Pending** |
+| S7 | Protect the `main` branch on GitHub (pull request and one review required) | Stops anyone pushing directly to `main` | **Pending** |
+| S8 | Assign the six work areas (section 9) to team members | Needed before feature work starts | **Pending** |

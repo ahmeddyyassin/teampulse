@@ -4,7 +4,7 @@ A university project management app built by a team of six with **Flutter** and 
 
 **Goal:** a simple, working MVP that covers every assessment requirement. It doesn't need to be production-grade.
 
-**Features:** accounts, projects and teams, task assignment, progress tracking, proof of work (camera and GPS), Google Maps, group chat, deadline notifications, AI task assistant, responsive UI, and light and dark mode.
+**Features:** accounts, projects and teams, task assignment, progress tracking, proof of work (camera and GPS), Google Maps, group chat, deadline notifications, an **AI Task Distributor** (suggests who should do each task; the leader approves before anything is assigned), responsive UI, and light and dark mode.
 
 ---
 
@@ -42,6 +42,29 @@ flutter test
 ```
 
 If you start the app without `env.json`, it shows a message explaining what's missing.
+
+**What you'll see now:** the app opens on a placeholder **Log in** screen. The shared foundation is finished, but no feature is built yet, so you can't log in until work area A builds the Log in screen.
+
+## Project status
+
+| Item | Status |
+|---|---|
+| Database (cloud project) | Finished and deployed |
+| Shared foundation (`lib/core/`, `app.dart`, `main.dart`) | Finished: models, services, theme, widgets, router, placeholder screens |
+| Feature screens (work areas A–F) | Not started |
+| **AI Task Distributor** (mandatory, 15 marks) | Designed (ARCHITECTURE.md section 6), not built. The AI provider is still to choose. |
+| S5: turn off "Confirm email" in Supabase | Pending |
+| S7: protect the `main` branch on GitHub | Pending |
+| S8: assign the six work areas | Pending: needed before feature work starts |
+
+## Using the shared code in your feature
+
+- **Models:** `lib/core/models/`. Read rows with `Task.fromJson(row)`. Write with `Task.insertJson(...)` / `Task.updateJson(...)`; they only send the columns you're allowed to change.
+- **Services:** `context.read<SupabaseService>().client` for the database, plus `StorageService`, `LocationService` and `NotificationService` (ARCHITECTURE.md section 6).
+- **Open another screen:** `context.push(AppRoutes.taskDetail(id))`. Never type a path.
+- **Shared widgets:** `LoadingView`, `ErrorView`, `EmptyView`, `AppButton`, `AppTextField`, `UserAvatar`, `StatusChip`, `DeadlineBadge` in `lib/core/widgets/`.
+- **Forms and dates:** `Validators` and `DateFormatter` in `lib/core/utils/`.
+- **Tests:** need a logged-in user? Use `FakeAuth` from `test/helpers/fake_auth.dart`. Never put real accounts or passwords in tests.
 
 ---
 

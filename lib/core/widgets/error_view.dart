@@ -1,14 +1,36 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Work area A (see ARCHITECTURE.md section 9).
+/// Shared file: changes need team approval.
 ///
-/// Error message with retry.
-// TODO: Implement. Placeholder only.
+/// An error message, with a "Try again" button when [onRetry] is given.
 class ErrorView extends StatelessWidget {
-  const ErrorView({super.key});
+  const ErrorView({super.key, required this.message, this.onRetry});
+
+  final String message;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox.shrink();
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.error_outline,
+              size: 48,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            const SizedBox(height: 12),
+            Text(message, textAlign: TextAlign.center),
+            if (onRetry != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
