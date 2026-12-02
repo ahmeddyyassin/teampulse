@@ -511,8 +511,8 @@ The app splits into six areas that are built in parallel. Each member owns one a
 | F | **Member 6: Amr** | **AI Task Distributor** (15 marks): the leader review screen and the `ai-task-distributor` Edge Function | `features/ai_distributor`, `supabase/functions/ai-task-distributor` (deployed by the database owner) |
 
 **Scope decisions (2 December 2026), to keep the MVP simple:**
-- Deadline notifications moved from area F to area E, so area F can focus on the AI Task Distributor.
-- The Google API is **Google Maps** (area D). Google Sign-In, proposed in the 27 November draft plan, is dropped.
+- Area E covers deadline notifications, so area F covers only the AI Task Distributor.
+- The Google API is **Google Maps** (area D). Google Sign-In, proposed in the 27 November draft plan, isn't built.
 - AI provider: Gemini, if a free API key works; otherwise any provider with a free key (area F decides, recorded in `docs/project-log.md`).
 - Changing member roles (`set_member_role`) is **not built** in area B. The database still supports it, but no requirement needs it.
 
@@ -538,15 +538,14 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
 
 ### Draft v7
 
-1. **Work areas assigned** (setup step S8, 2 December 2026): one area per member (section 9). Member 1 (team leader) and Member 4 swapped areas A and D.
-2. **Deadline notifications** moved from area F to area E.
-3. **Simplifications:** Google Maps is the Google API (Google Sign-In dropped); changing member roles isn't built.
+1. **Work areas assigned** (setup step S8, 2 December 2026): one area per member (section 9).
+2. **Simplifications:** area E covers deadline notifications; Google Maps is the Google API (Google Sign-In isn't built); changing member roles isn't built.
 
 ### Draft v6
 
 1. **AI feature decided:** the AI Task Distributor, which suggests assignments for the leader to approve (section 6). It's mandatory (15 marks) and not built yet.
 2. **Navigation:** the `/assistant` tab is replaced by `/projects/:id/ai-distributor` (leaders), so there are three tabs.
-3. **Work area F** now owns the AI Task Distributor and deadline notifications.
+3. **Work area F** owns the AI Task Distributor.
 4. **Reminders** are fixed at 24 h and 1 h; changing them is postponed.
 5. **Foundation finished:** models, utilities, services (with safe stubs), the theme, the shared widgets and the router (login guard, three tabs, every route with a placeholder screen) are built and connected in `app.dart` and `main.dart`. Tests use a fake login state that exists only in `test/helpers/fake_auth.dart`. The `ai_assistant` folder is renamed `ai_distributor`, `/projects/new` is added, and the notification settings controller is removed (the screen only shows the fixed times).
 6. **Simplicity:** TeamPulse is a first-year project by six beginner students. Shared code stays small and plain: simple widgets, no extra abstractions.

@@ -38,12 +38,16 @@ Approved by the team leader. One code area and P1 responsibilities per member:
 | 5 | Esam | E: chat and notifications | SDLC, P1 slides |
 | 6 | Amr | F: AI Task Distributor | Peer-rating form, P2 slides and demo script |
 
-**Decisions made with the assignment:**
-1. Members 1 and 4 swapped code areas (A ↔ D). P1 responsibilities are unchanged.
-2. Deadline notifications moved from area F to area E.
-3. Google Maps is the Google API; Google Sign-In (in the 27 Nov draft) is dropped.
-4. AI provider: Gemini if a free key works, otherwise any provider with a free key.
-5. Changing member roles isn't built (not required).
-6. **Known workload risk, accepted:** after the swap, Member 1's planned own work (about 17.5 h) is above the about 14 h available from 2 to 8 December under the 3-hours-a-day limit. Mitigation: the agreed simplifications list and help from members with spare time. To be tracked in the risk register.
+**Scope decisions recorded with the assignment:**
+1. Area E covers group chat and deadline notifications; area F covers the AI Task Distributor only.
+2. Google Maps is the Google API; Google Sign-In (in the 27 Nov draft) is not built.
+3. AI provider: Gemini if a free key works, otherwise any provider with a free key.
+4. Changing member roles isn't built (not required).
+
+**Risk identified with the assignment** (to be entered in the LaTeX risk register as R10, continuing R01–R09 from the 29 Nov working record):
+
+| Risk (cause → event → effect) | ID | Response | Mitigation | Status | Date |
+|---|---|---|---|---|---|
+| Member 1's assigned work (area D plus database deployment, progress report and final submission) needs about 17.5 h, but about 14 h are available from 2 to 8 December under the 3-hours-a-day limit → Member 1's tasks are not finished on schedule → proof of work, camera, GPS and Google Maps (critical path) are delayed, putting integration, submission and P2 marks at risk | R10 | Reduce | Apply the agreed simplifications for area D first; members with spare hours help with non-P1 tasks; actual hours checked at every sync; escalate at more than 1.5 h over plan | Open | 2026-12-02 |
 
 **Next:** every member verifies their GitHub identity and development environment (`README.md`, "Before you start coding"). Feature work starts only after all six have done so.
