@@ -81,7 +81,7 @@ Manual test 24 in detail:
 **Status (30 November 2026):**
 - Steps 1–5 are done. Migrations 1–6 are deployed, and the secrets are set and checked by digest.
 - Steps 6 and 8 are postponed, because photo cleanup is deferred for the MVP (section 8).
-- Step 7 is still pending.
+- Step 7 is done (1 December 2026). "Confirm email" is off; checked read-only through the project's auth settings (`mailer_autoconfirm: true`). Manual test 1 (register and be logged in straight away) runs once the Register screen exists.
 
 Do these in this order:
 
