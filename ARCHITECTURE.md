@@ -1,6 +1,6 @@
 # TeamPulse architecture
 
-Status: **draft v6. Goal: a simple, working university MVP that covers every assessment requirement, not a production-grade app.** The AI feature is decided (the AI Task Distributor, section 6) but not built yet; its AI provider is still to choose.
+Status: **draft v7. Goal: a simple, working university MVP that covers every assessment requirement, not a production-grade app.** The AI feature is decided (the AI Task Distributor, section 6) but not built yet; its AI provider is still to choose. Work areas are assigned (section 9).
 
 What exists so far:
 - **The database** is finished and deployed to the TeamPulse cloud project (migrations 1–6). Automatic photo cleanup is paused for the MVP.
@@ -13,7 +13,7 @@ What exists so far:
   - a placeholder screen for every route.
 - **The app runs on the emulator:** it connects to Supabase using `env.json`, opens on the Log in screen, and follows the phone's light or dark mode.
 - **Not built yet:** every feature screen (work areas A–F, section 9), including the **mandatory AI Task Distributor** (section 6).
-- **Before feature work starts:** the pending setup step S8 (section 11). S5 and S7 are done.
+- **Setup steps S5, S7 and S8 are done.** Before feature work starts, every member verifies their GitHub identity and development environment (README.md, "Before you start coding").
 
 The database is designed in **DATABASE_DESIGN.md**, which is the reference for everything about the database; sections 3 and 4 here only summarise it.
 
@@ -37,7 +37,7 @@ The database is designed in **DATABASE_DESIGN.md**, which is the reference for e
 | Package name | Keep **`teampulse_1`** (imports stay `package:teampulse_1/...`) |
 | AI feature | **AI Task Distributor** (mandatory, 15 marks; section 6). It suggests assignments from members' workload and tasks' priorities and deadlines; **the leader approves before anything is assigned**. Not built yet; the AI provider is still to decide. No database changes needed. |
 | Profile visibility | Users only see the profiles of **people who share a project** with them |
-| Task distribution | **Postponed.** Section 9 lists the six work areas; who takes which area is decided later. |
+| Task distribution | **Assigned 2 December 2026** (section 9): one work area per member. |
 
 ## 1. Guiding ideas
 
@@ -345,7 +345,7 @@ class TaskListController extends ChangeNotifier {
 |---|---|---|---|
 | `SupabaseService` | The one Supabase `client`, plus `isLoggedIn` and `currentUserId`. It's a `ChangeNotifier` that notifies on every login and logout. | Everyone talks to the database; the router needs the login state | **Built** |
 | `PreferencesService` | Saves the light/dark mode choice. `load()` never throws; if the phone's storage can't be opened, the choice just isn't remembered. | Theme and settings | **Built** (theme only) |
-| `NotificationService` | `init()`, `scheduleDeadlineReminders(task)`, `cancelReminders(taskId)`, `rescheduleAll(tasks)`. Fixed reminders: `reminderOffsets` = 24 h and 1 h. | Tasks calls it | **Safe stub:** every method does nothing. Area F builds it. |
+| `NotificationService` | `init()`, `scheduleDeadlineReminders(task)`, `cancelReminders(taskId)`, `rescheduleAll(tasks)`. Fixed reminders: `reminderOffsets` = 24 h and 1 h. | Tasks calls it | **Safe stub:** every method does nothing. Area E builds it. |
 | `LocationService` | `currentPosition()`: asks for GPS permission and returns the position, or null when it isn't available | Proof of work | **Safe stub:** returns null. Area D builds it. |
 | `StorageService` | `proofImagePath(...)` builds the required path (built). `uploadProofImage(...)` uploads with `upsert: false` and returns the path; `signedUrl(path)` returns a one-hour link. It never deletes files. | Proof of work, and profile avatars later | **Partly built:** the path is done. Upload and `signedUrl` fail with an `UnimplementedError` until area D builds them. |
 
@@ -497,18 +497,28 @@ These are **only needed by the database owner**. Everyone else develops against 
 - **Local test accounts** in `supabase/seed.sql` use an obvious test password. That's not a secret, because the accounts only exist on each developer's local database.
 - **Email confirmation** is turned off in `supabase/config.jsonc` (`"enable_confirmations": false`) for local development, and in the dashboard (Authentication → Email → "Confirm email" off) for the real project.
 
-## 9. Work areas (assignment postponed)
+## 9. Work areas (assigned 2 December 2026)
 
-The app splits into six areas that can be worked on in parallel. Who takes which area will be decided later.
+The app splits into six areas that are built in parallel. Each member owns one area and commits only from their own GitHub account. The foundation (`core/`, `app.dart`, `main.dart`) is finished; the areas build on it.
 
-| Area | Covers | Main folders |
-|---|---|---|
-| A | Auth, app shell, theme (light/dark), responsive layout, router, settings | `features/auth`, `features/settings`, `core/router`, `core/theme`, `core/widgets` |
-| B | Projects, team management, progress tracking | `features/projects` |
-| C | Tasks, assignment, deadlines, reopening | `features/tasks` |
-| D | Proof of work, camera, GPS, Google Maps, proof review (the photo cleanup Edge Function is postponed) | `features/proof_of_work`, `LocationService`, `StorageService` |
-| E | Group chat (Supabase Realtime) | `features/chat` |
-| F | **AI Task Distributor** (the screen and the `ai-task-distributor` Edge Function; 15 marks) and deadline notifications | `features/ai_distributor`, `features/notifications`, `NotificationService`, `supabase/functions/ai-task-distributor` (deployed by the database owner) |
+| Area | Owner | Builds | Main folders |
+|---|---|---|---|
+| A | **Member 4: Hamoudi** | Register, log in, log out, settings (theme switch, log out) | `features/auth`, `features/settings` |
+| B | **Member 2: Moaz** | Projects, add/remove/leave members, project screen with progress figures | `features/projects` |
+| C | **Member 3: Youssef** | Tasks: create, assign, start, My Tasks, edit, delete, reopen, deadlines | `features/tasks` |
+| D | **Member 1: Ahmed** (team leader, database owner) | Proof of work: camera, GPS, photo upload, proof review, Google Map of proofs | `features/proof_of_work`, bodies of `LocationService` and `StorageService` |
+| E | **Member 5: Esam** | Group chat (Supabase Realtime) and **deadline notifications** | `features/chat`, `features/notifications`, body of `NotificationService` |
+| F | **Member 6: Amr** | **AI Task Distributor** (15 marks): the leader review screen and the `ai-task-distributor` Edge Function | `features/ai_distributor`, `supabase/functions/ai-task-distributor` (deployed by the database owner) |
+
+**Scope decisions (2 December 2026), to keep the MVP simple:**
+- Area E covers deadline notifications, so area F covers only the AI Task Distributor.
+- The Google API is **Google Maps** (area D). Google Sign-In, proposed in the 27 November draft plan, isn't built.
+- AI provider: Gemini, if a free API key works; otherwise any provider with a free key (area F decides, recorded in `docs/project-log.md`).
+- Changing member roles (`set_member_role`) is **not built** in area B. The database still supports it, but no requirement needs it.
+
+**Reviews:** Member n reviews Member n+1's pull requests; Member 6 reviews Member 1.
+
+P1 documents, presentation parts and the contribution log are listed in README.md ("Team and responsibilities").
 
 The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's changed only through approved migrations, never by one work area alone.
 
@@ -521,16 +531,21 @@ The database (`supabase/migrations/`, `supabase/tests/`) is **shared**. It's cha
    - everything in `core/`: models, services (safe stubs where an area builds them), theme, widgets, router (done)
    - placeholder screens for every route, connected in `app.dart` and `main.dart` (done)
    - the database: migrations 1–6 and their tests (done and deployed to the cloud project)
-2. **Before feature work:** finish the pending setup step S8 (section 11). S5 and S7 are done.
+2. **Before feature work:** setup steps S5, S7 and S8 are done (section 11). Each member verifies their GitHub identity and development environment.
 3. **After that:** everyone works in parallel on their own feature branch and opens a pull request for review. Work area F starts the **AI Task Distributor** early, because it's mandatory (15 marks) and its AI provider still has to be chosen.
 
 ## 10. Change history
+
+### Draft v7
+
+1. **Work areas assigned** (setup step S8, 2 December 2026): one area per member (section 9).
+2. **Simplifications:** area E covers deadline notifications; Google Maps is the Google API (Google Sign-In isn't built); changing member roles isn't built.
 
 ### Draft v6
 
 1. **AI feature decided:** the AI Task Distributor, which suggests assignments for the leader to approve (section 6). It's mandatory (15 marks) and not built yet.
 2. **Navigation:** the `/assistant` tab is replaced by `/projects/:id/ai-distributor` (leaders), so there are three tabs.
-3. **Work area F** now owns the AI Task Distributor and deadline notifications.
+3. **Work area F** owns the AI Task Distributor.
 4. **Reminders** are fixed at 24 h and 1 h; changing them is postponed.
 5. **Foundation finished:** models, utilities, services (with safe stubs), the theme, the shared widgets and the router (login guard, three tabs, every route with a placeholder screen) are built and connected in `app.dart` and `main.dart`. Tests use a fake login state that exists only in `test/helpers/fake_auth.dart`. The `ai_assistant` folder is renamed `ai_distributor`, `/projects/new` is added, and the notification settings controller is removed (the screen only shows the fixed times).
 6. **Simplicity:** TeamPulse is a first-year project by six beginner students. Shared code stays small and plain: simple widgets, no extra abstractions.
@@ -591,7 +606,7 @@ These follow the approved decisions in DATABASE_REVIEW.md.
 |---|---|---|
 | 1 | **AI Task Distributor:** the AI provider and model, and whether a daily limit is needed (section 6). The feature itself is decided. | Placeholder screen only |
 | 2 | **Can a leader approve their own proof?** | Allowed |
-| 3 | **Who owns which work area** (setup step S8) | **Pending.** Must be decided before feature work starts. |
+| 3 | ~~**Who owns which work area** (setup step S8)~~ | **Decided** 2 December 2026 (section 9) |
 | 4 | ~~Who owns the real Supabase project and runs `supabase db push`~~ | **Decided:** Ahmed, the database owner |
 | 5 | **Email enumeration:** any logged-in user can learn whether an email has an account, via `add_member_by_email` in their own project | Accepted for now, not rate-limited |
 | 6 | **Proofs of deleted accounts** are deleted with the account | Deleted (admin-only action) |
@@ -602,4 +617,4 @@ These follow the approved decisions in DATABASE_REVIEW.md.
 |---|---|---|---|
 | S5 | Turn off **"Confirm email"** in the Supabase dashboard (Authentication → Sign In / Providers → Email) | Without it, users aren't logged in straight after registering | **Done** (1 December 2026; checked read-only: the project's auth settings show `mailer_autoconfirm: true`) |
 | S7 | Protect the `main` branch on GitHub (pull request and one review required) | Stops anyone pushing directly to `main` | **Done** (1 December 2026). Ruleset "Protect main": active, targets the default branch, deletions restricted, force pushes blocked, 1 approval required (checked read-only through the GitHub API). Empty bypass list (confirmed on the ruleset's settings page, which only an admin can see). |
-| S8 | Assign the six work areas (section 9) to team members | Needed before feature work starts | **Pending** |
+| S8 | Assign the six work areas (section 9) to team members | Needed before feature work starts | **Done** (2 December 2026; approved by the team leader; see `docs/project-log.md`) |

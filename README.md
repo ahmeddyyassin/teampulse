@@ -51,11 +51,37 @@ If you start the app without `env.json`, it shows a message explaining what's mi
 |---|---|
 | Database (cloud project) | Finished and deployed |
 | Shared foundation (`lib/core/`, `app.dart`, `main.dart`) | Finished: models, services, theme, widgets, router, placeholder screens |
-| Feature screens (work areas A–F) | Not started |
+| Feature screens (work areas A–F) | Not started. Starts after every member's environment check. |
 | **AI Task Distributor** (mandatory, 15 marks) | Designed (ARCHITECTURE.md section 6), not built. The AI provider is still to choose. |
 | S5: turn off "Confirm email" in Supabase | Done (1 December 2026) |
 | S7: protect the `main` branch on GitHub | Done (1 December 2026) |
-| S8: assign the six work areas | Pending: needed before feature work starts |
+| S8: assign the six work areas | Done (2 December 2026) |
+
+## Team and responsibilities
+
+Assigned 2 December 2026. Each member owns one feature, commits only from their own GitHub account, and presents their own work in **both** presentations. At most 3 hours a day each.
+
+| Member | Name | Builds (code) | Writes (P1 documents, LaTeX) | Other role | Reviews pull requests of |
+|---|---|---|---|---|---|
+| 1 | Ahmed | **Area D:** proof of work: camera, GPS, photo upload, proof review, Google Maps | Progress report and contribution table | Team leader; database owner (deployments, Edge Function secrets); GitHub board set-up; final submission through the university form | Member 2 |
+| 2 | Moaz | **Area B:** projects, add/remove/leave members, project screen with progress | Project Charter; Stakeholders; Network diagram and critical path | | Member 3 |
+| 3 | Youssef | **Area C:** tasks, assignment, deadlines, workflow buttons | PERT estimates; Risk register | | Member 4 |
+| 4 | Hamoudi | **Area A:** register, log in, log out, settings | Gantt chart (planned in grey, actual in colour) | Board upkeep | Member 5 |
+| 5 | Esam | **Area E:** group chat and deadline notifications | SDLC document; P1 slides | | Member 6 |
+| 6 | Amr | **Area F:** AI Task Distributor | Peer-rating form; P2 slides and demo script | | Member 1 |
+
+**Key dates:** login merged 3 Dec · create-project and create-task merged 4 Dec · feature freeze 6 Dec · integration test 7 Dec · **everything finished 8 Dec** · rehearsal and submission 9 Dec · university deadline 10 Dec.
+
+Formal P1 documents are written in LaTeX on Overleaf; the `.tex` source and PDFs are kept in `docs/pm/`. They cover significant events and the required evidence only.
+
+## Before you start coding (every member)
+
+1. Accept the GitHub collaborator invitation.
+2. Make your commits count as yours: `git config user.name "Your Name"` and `git config user.email "the email on your GitHub account"`.
+3. Follow "First-time setup" above, then run `flutter analyze`, `flutter test` and the app on the emulator. You should see the **Log in** screen.
+4. Open your first pull request: add your row to `CONTRIBUTIONS.md`. It must show your own GitHub account as the author.
+
+Feature work starts only after all six members have finished these steps.
 
 ## Using the shared code in your feature
 
@@ -115,3 +141,5 @@ If you start the app without `env.json`, it shows a message explaining what's mi
 | `DATABASE_DESIGN.md` | The tables, the functions the app calls, and the permission rules |
 | `DATABASE_VALIDATION.md` | Test results and the deployment record |
 | `DATABASE_REVIEW.md` | The history of the database review and its decisions |
+| `CONTRIBUTIONS.md` | Who did what, with evidence and actual hours (add a row for your own work) |
+| `docs/project-log.md` | Significant events, milestones and decisions, with dates and evidence |
