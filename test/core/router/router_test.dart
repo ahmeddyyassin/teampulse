@@ -1,9 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:teampulse_1/core/router/app_router.dart';
 import 'package:teampulse_1/core/router/app_routes.dart';
+import 'package:teampulse_1/core/services/preferences_service.dart';
+import 'package:teampulse_1/core/services/supabase_service.dart';
+import 'package:teampulse_1/core/theme/theme_controller.dart';
 import 'package:teampulse_1/core/widgets/responsive_scaffold.dart';
+import 'package:teampulse_1/features/auth/screens/login_screen.dart';
 
 import '../../helpers/fake_auth.dart';
 
@@ -52,19 +58,30 @@ void main() {
       auth = FakeAuth();
       router = AppRouter.create(auth);
       addTearDown(router.dispose);
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      SharedPreferences.setMockInitialValues({});
+      final themeController = ThemeController(await PreferencesService.load());
+      // Screens read the shared services from Provider, as in app.dart.
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<SupabaseService>.value(value: auth),
+            ChangeNotifierProvider.value(value: themeController),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
       await tester.pumpAndSettle();
     }
 
     testWidgets('logged out: shows the login screen', (tester) async {
       await startApp(tester);
-      expect(find.text('Log in (coming soon)'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
       expect(find.byType(ResponsiveScaffold), findsNothing);
 
       // A logged-out user can't open a task directly.
       router.go(AppRoutes.taskDetail('t1'));
       await tester.pumpAndSettle();
-      expect(find.text('Log in (coming soon)'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
     });
 
     testWidgets('logging in opens Projects; logging out returns to login',
@@ -78,7 +95,7 @@ void main() {
 
       auth.logOut();
       await tester.pumpAndSettle();
-      expect(find.text('Log in (coming soon)'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
     });
 
     testWidgets('tabs and screens with ids', (tester) async {

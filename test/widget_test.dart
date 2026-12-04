@@ -7,6 +7,7 @@ import 'package:teampulse_1/core/services/notification_service.dart';
 import 'package:teampulse_1/core/services/preferences_service.dart';
 import 'package:teampulse_1/core/services/storage_service.dart';
 import 'package:teampulse_1/core/theme/theme_controller.dart';
+import 'package:teampulse_1/features/auth/screens/login_screen.dart';
 
 import 'helpers/fake_auth.dart';
 
@@ -31,7 +32,7 @@ Future<FakeAuth> _startApp(
 void main() {
   testWidgets('starts on the login screen when logged out', (tester) async {
     await _startApp(tester);
-    expect(find.text('Log in (coming soon)'), findsOneWidget);
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 
   testWidgets('shows the Projects tab after logging in', (tester) async {
@@ -55,12 +56,12 @@ void main() {
   testWidgets('uses the saved dark mode, and switches theme live',
       (tester) async {
     await _startApp(tester, savedSettings: {'theme_mode': 'dark'});
-    final context = tester.element(find.text('Log in (coming soon)'));
+    final context = tester.element(find.byType(LoginScreen));
     expect(Theme.of(context).brightness, Brightness.dark);
 
     await context.read<ThemeController>().setThemeMode(ThemeMode.light);
     await tester.pumpAndSettle();
-    final updated = tester.element(find.text('Log in (coming soon)'));
+    final updated = tester.element(find.byType(LoginScreen));
     expect(Theme.of(updated).brightness, Brightness.light);
   });
 
