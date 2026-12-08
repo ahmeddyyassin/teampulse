@@ -15,7 +15,7 @@ This log shows **who built which part**. Assessors compare it with the GitHub bo
 | Member | Name | GitHub account | Area (code) | P1 documents | Account verified |
 |---|---|---|---|---|---|
 | 1 | Ahmed | `ahmeddyyassin` | D: proof of work, camera, GPS, Google Maps | Progress report and contributions | Pending (first-PR check) |
-| 2 | Moaz | *to add* | B: projects and members | Charter, Stakeholders, Network diagram | Pending |
+| 2 | Moaz | `moaaztarekk` | B: projects and members | Charter, Stakeholders, Network diagram | Pending |
 | 3 | Youssef | *to add* | C: tasks and deadlines | PERT, Risk register | Pending |
 | 4 | Hamoudi | *to add* | A: login, register, settings | Gantt chart | Pending |
 | 5 | Esam | *to add* | E: chat and notifications | SDLC, P1 slides | Pending |
@@ -33,4 +33,5 @@ This log shows **who built which part**. Assessors compare it with the GitHub bo
 | 2026-12-01 | 1 Ahmed | 0.4 | `env.json` setup and Supabase connection, tested on the emulator | PR #4 | *to enter* | yes |
 | 2026-12-01 | 1 Ahmed | 0.5 | Shared foundation: models, services, theme, widgets, router, 69 tests | PR #5 | *to enter* | yes |
 | 2026-12-02 | 1 Ahmed | 0.6 | Setup steps S5 and S7 recorded | PR #6 | *to enter* | yes |
+| 2026-12-08 | 2 Moaz | 0.7 | Linked GitHub account `moaaztarekk` and opened first pull request | PR #10 | not recorded | yes |
 | | | | *Each member adds their first row here in their first pull request (README, "Before you start coding").* | | | |
