@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -109,28 +107,17 @@ void main() {
       );
       expect(path, 'p1/t1/u1/1764583200000.jpg');
     });
+  });
 
-    test('unbuilt methods fail with a clear error, not a crash', () async {
-      final storage = StorageService(_offlineClient());
-      await expectLater(
-        storage.uploadProofImage(
-          projectId: 'p1',
-          taskId: 't1',
-          userId: 'u1',
-          bytes: Uint8List(0),
-        ),
-        throwsUnimplementedError,
-      );
-      await expectLater(storage.signedUrl('p1/t1/u1/1.jpg'),
-          throwsUnimplementedError);
+  group('LocationService', () {
+    test('returns null instead of throwing when location is unavailable',
+        () async {
+      // There's no GPS in a unit test, so this checks the "never throws" rule.
+      expect(await LocationService().currentPosition(), isNull);
     });
   });
 
   group('Safe stubs', () {
-    test('LocationService returns null (no position)', () async {
-      expect(await LocationService().currentPosition(), isNull);
-    });
-
     test('NotificationService methods complete without errors', () async {
       final task = Task.fromJson({
         'id': 't1',

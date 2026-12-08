@@ -10,6 +10,7 @@ import 'package:teampulse_1/core/theme/theme_controller.dart';
 import 'package:teampulse_1/features/auth/screens/login_screen.dart';
 
 import 'helpers/fake_auth.dart';
+import 'package:teampulse_1/features/projects/screens/project_list_screen.dart';
 
 /// Starts the whole app with a fake login (see helpers/fake_auth.dart).
 Future<FakeAuth> _startApp(
@@ -39,7 +40,7 @@ void main() {
     final auth = await _startApp(tester);
     auth.logIn();
     await tester.pumpAndSettle();
-    expect(find.text('Projects (coming soon)'), findsOneWidget);
+    expect(find.byType(ProjectListScreen), findsOneWidget);
   });
 
   testWidgets('screens can read the shared services', (tester) async {
@@ -47,7 +48,7 @@ void main() {
     auth.logIn();
     await tester.pumpAndSettle();
 
-    final context = tester.element(find.text('Projects (coming soon)'));
+    final context = tester.element(find.byType(ProjectListScreen));
     expect(context.read<StorageService>(), isNotNull);
     expect(context.read<NotificationService>(), isNotNull);
     expect(context.read<ThemeController>().themeMode, ThemeMode.system);
