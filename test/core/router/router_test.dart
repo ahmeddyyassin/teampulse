@@ -5,11 +5,18 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:teampulse_1/core/router/app_router.dart';
 import 'package:teampulse_1/core/router/app_routes.dart';
+import 'package:teampulse_1/core/services/location_service.dart';
+import 'package:teampulse_1/core/services/notification_service.dart';
 import 'package:teampulse_1/core/services/preferences_service.dart';
+import 'package:teampulse_1/core/services/storage_service.dart';
 import 'package:teampulse_1/core/services/supabase_service.dart';
 import 'package:teampulse_1/core/theme/theme_controller.dart';
 import 'package:teampulse_1/core/widgets/responsive_scaffold.dart';
 import 'package:teampulse_1/features/auth/screens/login_screen.dart';
+import 'package:teampulse_1/features/projects/screens/create_project_screen.dart';
+import 'package:teampulse_1/features/projects/screens/project_list_screen.dart';
+import 'package:teampulse_1/features/tasks/screens/my_tasks_screen.dart';
+import 'package:teampulse_1/features/tasks/screens/task_detail_screen.dart';
 
 import '../../helpers/fake_auth.dart';
 
@@ -66,6 +73,9 @@ void main() {
           providers: [
             ChangeNotifierProvider<SupabaseService>.value(value: auth),
             ChangeNotifierProvider.value(value: themeController),
+            Provider.value(value: StorageService(auth.client)),
+            Provider.value(value: LocationService()),
+            Provider.value(value: NotificationService()),
           ],
           child: MaterialApp.router(routerConfig: router),
         ),
@@ -90,7 +100,7 @@ void main() {
 
       auth.logIn();
       await tester.pumpAndSettle();
-      expect(find.text('Projects (coming soon)'), findsOneWidget);
+      expect(find.byType(ProjectListScreen), findsOneWidget);
       expect(find.byType(ResponsiveScaffold), findsOneWidget);
 
       auth.logOut();
@@ -105,11 +115,11 @@ void main() {
 
       await tester.tap(find.text('My Tasks'));
       await tester.pumpAndSettle();
-      expect(find.text('My tasks (coming soon)'), findsOneWidget);
+      expect(find.byType(MyTasksScreen), findsOneWidget);
 
       router.go(AppRoutes.taskDetail('t1'));
       await tester.pumpAndSettle();
-      expect(find.text('Task t1\n(coming soon)'), findsOneWidget);
+      expect(find.byType(TaskDetailScreen), findsOneWidget);
 
       router.go(AppRoutes.editTask('t1'));
       await tester.pumpAndSettle();
@@ -117,7 +127,7 @@ void main() {
 
       router.go(AppRoutes.newProject);
       await tester.pumpAndSettle();
-      expect(find.text('New project (coming soon)'), findsOneWidget);
+      expect(find.byType(CreateProjectScreen), findsOneWidget);
 
       router.go(AppRoutes.aiDistributor('p1'));
       await tester.pumpAndSettle();

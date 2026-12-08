@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Shared file: changes need team approval.
-/// The upload and signed-URL methods are built by work area D.
+/// The upload and signed-URL methods were built by work area D.
 ///
 /// Proof photos in the private `proof-images` bucket (DATABASE_DESIGN.md 14).
 /// - Photos can't be replaced or deleted by users, so uploads use
@@ -35,23 +35,34 @@ class StorageService {
   /// Uploads a proof photo for a task the current user is working on and
   /// returns its path, ready for `submit_proof`.
   ///
-  /// NOT BUILT YET (work area D): fails with a clear error until then.
-  /// Steps: build the path with [proofImagePath], upload [bytes] as
-  /// `image/jpeg` with `upsert: false`, and return the path.
+  /// The storage rules only accept it while the task is assigned to the
+  /// current user and in progress. Errors are thrown as Supabase's
+  /// [StorageException]; the calling screen shows a message.
   Future<String> uploadProofImage({
     required String projectId,
     required String taskId,
     required String userId,
     required Uint8List bytes,
   }) async {
-    throw UnimplementedError('StorageService.uploadProofImage (work area D)');
+    final path = proofImagePath(
+      projectId: projectId,
+      taskId: taskId,
+      userId: userId,
+    );
+    await client.storage.from(bucket).uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(
+            contentType: 'image/jpeg',
+            upsert: false,
+          ),
+        );
+    return path;
   }
 
-  /// A temporary link to show a proof photo.
-  ///
-  /// NOT BUILT YET (work area D): fails with a clear error until then.
-  /// Use `createSignedUrl(path, signedUrlSeconds)` on [bucket].
-  Future<String> signedUrl(String path) async {
-    throw UnimplementedError('StorageService.signedUrl (work area D)');
+  /// A temporary link (one hour) to show a proof photo. Only members of the
+  /// photo's project can create one.
+  Future<String> signedUrl(String path) {
+    return client.storage.from(bucket).createSignedUrl(path, signedUrlSeconds);
   }
 }
